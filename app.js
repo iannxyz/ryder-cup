@@ -196,7 +196,7 @@
   let addText = '', addMsg = '', wipe = false, showLink = false;
   function setup() {
     const ps = players().sort((x, y) => (x.hcp ?? 99) - (y.hcp ?? 99) || x.o - y.o), pool = ps.filter(p => !p.team), started = Object.keys(store.remote?.scores || {}).some(m => MATCHES.some(x => x.id === m && wins(holes(x))));
-    const zone = (t, title, list) => h('section.zone', { 'data-zone': t, class: t ? '' : 'pool' }, h('h3', { class: t }, title, h('span.soft', {}, ` ${list.length}`)), h('div.chips', {}, list.map(chip)), !list.length && h('p.soft', {}, t ? 'Drag names here' : 'Everyone is on a team.'));
+    const zone = (t, title, list) => h('section.zone', { 'data-zone': t, class: t ? '' : 'pool' }, h('h3', { class: t }, title, h('span.soft', {}, ` ${list.length}`)), !t && list.length > 1 && h('p.soft', { style: 'margin:0 0 8px' }, 'Lowest handicap first, reading left to right.'), h('div.chips', {}, list.map(chip)), !list.length && h('p.soft', {}, t ? 'Drag names here' : 'Everyone is on a team.'));
     const slotSel = (s, k) => { const v = slotVal(s.path, k), t = k[0];
       return h('select', { id: `${s.path}/${k}`.replace(/\//g, '-'), 'aria-label': `${s.label}, ${team(t)}`, class: t, onchange: e => choose(s.path, k, e.target.value) }, h('option', { value: '' }, 'Pick a player'),
         ps.filter(p => p.team === t).map(p => h('option', { value: p.id, selected: p.id === v }, `${p.name} (${S.fmtHcp(p.hcp)})`))); };
