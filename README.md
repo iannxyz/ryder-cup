@@ -1,0 +1,30 @@
+# Golf weekend leaderboard
+
+Live match play board for 2 teams of 8. Sat Jan 2, 2027 (Oak Glen: scramble front 9, alternate shot back 9) and Sun Jan 3 (Willow Glen: singles).
+
+## How it works
+- `scoring.js` match play rules, points, handicap comparison. `tests/run.sh` tests it (no installs needed on a Mac).
+- `store.js` live scores, unsent-score queue, "two different scores" check. Speaks Firebase Realtime Database's REST interface.
+- `app.js`, `style.css`, `index.html` the screens. `sw.js` lets the page open with no signal.
+- `database.rules.json` access rules for Firebase.
+- `dev/server.py` stand-in for Firebase on this Mac. `dev/data.json` holds its data, including the real names: never publish it (it is in `.gitignore`).
+
+Links: `…/#KEY` for players, `…/#KEY/setup` for the organizer. Local: `http://localhost:8765/#local-preview/setup`; `#local-test` has made-up players.
+
+## Choices made
+- Players tap who won each hole. Handicaps only compare the teams; they never change a score.
+- 1 point per match, half for a halve. 16 in total, 8½ wins, 8 to 8 is a tie.
+- A skipped hole blocks a final result until it is filled in.
+- The Setup page is hidden from the players' link but not locked. Anyone with the link can write scores.
+
+## Approaches considered for hosting (checked Dec 27, 2026)
+- claude.ai page with shared data: no. Signed-out visitors get no data, and outside guests can't write unless invited as editors.
+- Firebase free plan for scores, page on GitHub Pages: recommended. No card, no player accounts. Address shows the GitHub username; code is public.
+- Firebase for both: hides the username, but needs Google's publishing tool installed and signed in.
+
+## Going live (needs the owner's OK first)
+1. Owner creates a Firebase project (free Spark plan) and a Realtime Database, locked mode.
+2. Paste `database.rules.json` into its Rules tab.
+3. In the Data tab add `keys/<long random key>` = `true`. The key goes in the link, never in the code.
+4. Put the database address in `config.js`, publish the page, without `dev/`.
+5. Open `#KEY/setup`, tap Start setup, add players. Then test on real phones, including airplane mode.

@@ -1,0 +1,247 @@
+(() => {
+  const S = Scoring, $ = s => document.querySelector(s);
+  // Build elements. Text always goes in as text, never as HTML, because names come from other people.
+  const h = (tag, p, ...kids) => { const [t, ...cls] = tag.split('.'), e = document.createElement(t || 'div'); if (cls.length) e.className = cls.join(' ');
+    for (const [k, v] of Object.entries(p || {})) { if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className += ' ' + v;
+      else if (k in e && k !== 'list') e[k] = v; else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v); }
+    e.append(...kids.flat(9).filter(x => x != null && x !== false)); return e; };
+
+  // ---- the fixed shape of the weekend
+  const DAYS = [
+    { d: 1, title: 'Sat Jan 2, Oak Glen', groups: [['f', 'Scramble, front 9'], ['b', 'Alternate shot, back 9']] },
+    { d: 2, title: 'Sun Jan 3, Willow Glen', groups: [['s', 'Singles, 18 holes']] }];
+  const T1 = ['10:20', '10:30', '10:40', '10:50'], T2 = ['9:15', '9:25', '9:35', '9:45'];
+  const MATCHES = [];
+  for (const k of 'fb') for (let i = 1; i <= 4; i++) MATCHES.push({ id: k + i, kind: k, len: 9, first: k === 'f' ? 1 : 10, slot: `pairs/g${i}`, per: 2, when: k === 'f' ? T1[i - 1] : 'after the front 9', name: k === 'f' ? 'Scramble' : 'Alternate shot' });
+  for (let i = 1; i <= 8; i++) MATCHES.push({ id: 's' + i, kind: 's', len: 18, first: 1, slot: `singles/s${i}`, per: 1, when: T2[(i - 1) >> 1], name: 'Singles' });
+  const SLOTS = [];
+  for (let i = 1; i <= 4; i++) SLOTS.push({ path: `pairs/g${i}`, label: `Group ${i}, ${T1[i - 1]} AM`, keys: ['a1', 'b1', 'a2', 'b2'] });
+  for (let i = 1; i <= 8; i++) SLOTS.push({ path: `singles/s${i}`, label: `Singles ${i}, ${T2[(i - 1) >> 1]} AM`, keys: ['a1', 'b1'] });
+
+  // ---- which event: the private key sits after the # so it is never sent to the web host
+  const parse = () => { const [key, view = 'board', id] = location.hash.slice(1).split('/'); return { key, view, id }; };
+  let R = parse(), store = null, cfg = {}, sel = null, lock = 0, last = null, drag = null;
+  const mem = { get: k => { try { return localStorage.getItem('rc:' + R.key + ':' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('rc:' + R.key + ':' + k, v); } catch {} } };
+  let myTeam = null;
+  const link = (...p) => '#' + [R.key, ...p].join('/'), go = (...p) => { location.hash = link(...p); };
+
+  const team = t => cfg.teams?.[t]?.name || (t === 'a' ? 'Team 1' : 'Team 2');
+  const players = () => Object.entries(cfg.players || {}).map(([id, p]) => ({ id, name: p.name || '?', team: p.team || '', hcp: p.hcp ?? null, o: p.o || 0 })).sort((x, y) => x.o - y.o);
+  const slotVal = (path, k) => { const [g, n] = path.split('/'); return cfg[g]?.[n]?.[k] || ''; };
+  const side = (m, t) => { const n = []; for (let i = 1; i <= m.per; i++) { const p = cfg.players?.[slotVal(m.slot, t + i)]; if (p) n.push(p.name); } return n; };
+  const sideText = (m, t) => { const n = side(m, t); return n.length ? n.join(' & ') + (n.length < m.per ? ' & ?' : '') : 'Not set yet'; };
+  const holes = m => Array.from({ length: m.len }, (_, i) => store.hole(m.id, i + m.first));
+  const status = m => S.matchStatus(holes(m), m.len, m.first);
+  const word = (r, m) => r === 'h' ? 'Halved' : r === 'a' || r === 'b' ? `${team(r)} won` : 'Cleared';
+
+  // ---- views
+  function board() {
+    const all = MATCHES.map(m => ({ m, s: status(m) })), o = S.overall(all.map(x => x.s)), playing = all.filter(x => x.s.played && !x.s.final).length, done = all.filter(x => x.s.final).length;
+    const head = o.outcome === 'tie' ? 'It’s a tie, 8 to 8' : o.outcome ? `${team(o.outcome)} wins` : 'Leaderboard';
+    const pts = t => h('div.team', { class: t }, h('h3', {}, team(t)), h('div.pts.cond', {}, S.fmtPoints(o[t])));
+    const kinds = [['f', 'Scramble'], ['b', 'Alternate shot'], ['s', 'Singles']];
+    return [h('h1', {}, head), h('div.board', {}, pts('a'), pts('b')),
+      h('div.race', { 'aria-hidden': 'true' }, h('i.fa', { style: `width:${o.a / 16 * 100}%` }), h('i.fb', { style: `width:${o.b / 16 * 100}%` })),
+      h('p.lead', { style: 'margin:0' }, `First to ${S.fmtPoints(o.target)} wins. ${done} of 16 matches finished${playing ? `, ${playing} being played` : ''}.`),
+      h('h2', {}, 'Points so far'),
+      h('div.card', {}, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th.a', {}, team('a')), h('th.b', {}, team('b')), h('th', {}, 'Left'))),
+        h('tbody', {}, kinds.map(([k, n]) => { const g = all.filter(x => x.m.kind === k).map(x => x.s), p = S.teamPoints(g);
+          return h('tr', {}, h('th', { scope: 'row' }, n), h('td', {}, S.fmtPoints(p.a)), h('td', {}, S.fmtPoints(p.b)), h('td', {}, g.filter(s => !s.final).length)); })))),
+      h('a.btn.gold', { href: link('score'), style: 'width:100%' }, 'Enter scores')];
+  }
+  function row(m, to) {
+    const s = status(m), [l1, l2] = s.final || !s.played ? [s.played ? s.text : 'vs', ''] : s.text.split(/ (?=thru)|, /);
+    return h('a.match', { href: link(to, m.id), id: 'm-' + m.id }, h('span.nm', { class: s.leader === 'a' ? 'up' : '' }, sideText(m, 'a')),
+      h('span.st.cond', { class: s.leader || '' }, l1, l2 && h('small', {}, l2), s.final && h('small', {}, 'Final')), h('span.nm', { class: s.leader === 'b' ? 'up' : '' }, sideText(m, 'b')));
+  }
+  const today = () => { const d = new Date(); return d.getFullYear() === 2027 && d.getMonth() === 0 && d.getDate() >= 3 ? [DAYS[1], DAYS[0]] : DAYS; };
+  const lists = to => today().map(day => day.groups.map(([k, n]) => [h('h2', {}, `${day.title.split(',')[0]}: ${n}`), MATCHES.filter(m => m.kind === k).map(m => row(m, to))]));
+  const sides = () => h('div.vs', {}, h('span', {}, team('a')), h('span', {}, ''), h('span', {}, team('b')));
+  const matches = () => [h('h1', {}, 'Matches'), sides(), lists('match')];
+
+  function pickTeam() {
+    if (!myTeam) return [h('h1', {}, 'Which team are you on?'), h('div.pick', {}, ['a', 'b'].map(t => h('button.t' + t, { id: 'team-' + t, onclick: () => { myTeam = t; mem.set('team', t); draw(); } }, team(t))))];
+    return [h('h1', {}, 'Pick your match'), h('p.lead', {}, `You’re on ${team(myTeam)}. `, h('button.quiet', { id: 'chg', style: 'min-height:44px;font-size:16px;padding:4px 12px;margin-left:6px', onclick: () => { myTeam = null; draw(); } }, 'Change')), sides(), lists('score')];
+  }
+  function strip(m, s, cur, tap) {
+    return h('div.strip', {}, holes(m).map((r, i) => { const n = i + m.first, over = s.endIndex != null && i > s.endIndex;
+      return h('button', { id: 'h' + n, class: [r && !over ? 'r' + r : '', cur === n ? 'cur' : '', store.isPending(m.id, n) ? 'wait' : ''].join(' '), disabled: !tap || over, onclick: () => tap(n),
+        'aria-label': `Hole ${n}: ${over ? 'not needed' : r ? word(r, m) : 'no score'}` }, h('small', {}, n), over ? '–' : r === 'h' ? '½' : r === 'a' || r === 'b' ? (r === 'a' ? '◀' : '▶') : '·'); }));
+  }
+  const header = (m, s) => [h('p.lead', { style: 'margin:0 0 4px' }, `${m.name}, ${m.kind === 's' || m.kind === 'f' ? m.when + ' AM' : m.when}`),
+    h('div.card', {}, h('div.vs', {}, h('span.a', {}, sideText(m, 'a')), h('span.soft', {}, 'vs'), h('span.b', {}, sideText(m, 'b'))),
+      h('div.big.cond', { class: s.leader || '', 'aria-live': 'polite' }, s.final && s.winner !== 'h' ? `${team(s.winner)}: won ${s.text}` : s.leader ? `${team(s.leader)}: ${s.text}` : s.text))];
+  function matchView(id) {
+    const m = MATCHES.find(x => x.id === id); if (!m) return matches(); const s = status(m);
+    return [h('a.btn.quiet', { href: link('matches'), style: 'background:none;padding-left:0' }, '‹ All matches'), header(m, s), h('div.card', {}, strip(m, s), h('p.soft', { style: 'margin:4px 0 0' }, `◀ ${team('a')} won the hole, ▶ ${team('b')} won it, ½ halved`)),
+      h('a.btn.gold', { href: link('score', m.id), style: 'width:100%' }, s.played ? 'Enter or fix scores' : 'Enter scores')];
+  }
+  function scoreView(id) {
+    const m = MATCHES.find(x => x.id === id); if (!m) return pickTeam();
+    const s = status(m), nx = S.nextHole(holes(m), m.len); if (sel && sel.id !== id) sel = null;
+    const cur = sel ? sel.n : nx == null ? null : nx + m.first, val = cur && store.hole(m.id, cur);
+    const save = r => { if (Date.now() < lock) return; lock = Date.now() + 600; store.score(m.id, cur, r); last = { id, n: cur, r }; sel = null; draw(); };
+    const names = t => { const n = side(m, t).join(' & '); return n && h('small', {}, n); };
+    return [h('a.btn', { href: link('score'), style: 'background:none;padding-left:0' }, '‹ Pick another match'), header(m, s),
+      h('div.card', {}, cur ? [h('p.hole.cond', {}, `Hole ${cur}: who won it?`),
+        h('div.pick', {}, h('button.ta', { id: 'pa', class: val === 'a' ? 'on' : '', 'aria-pressed': val === 'a', onclick: () => save('a') }, team('a'), names('a')),
+          h('button.half', { id: 'ph', class: val === 'h' ? 'on' : '', 'aria-pressed': val === 'h', onclick: () => save('h') }, 'Halved'),
+          h('button.tb', { id: 'pb', class: val === 'b' ? 'on' : '', 'aria-pressed': val === 'b', onclick: () => save('b') }, team('b'), names('b'))),
+        sel && h('div.row', {}, val && h('button.quiet', { id: 'clr', onclick: () => save('x') }, `Clear hole ${cur}`), h('button.quiet', { id: 'back', onclick: () => { sel = null; draw(); } }, nx == null ? 'Leave it as is' : 'Back to next hole'))]
+        : h('p.hole.cond', {}, 'Match finished'),
+        last?.id === id && !sel && h('p', { style: 'text-align:center;margin:8px 0 0' }, `Hole ${last.n}: ${word(last.r, m)}${store.isPending(m.id, last.n) ? ' (saved on this phone, sending…)' : ', saved'}`),
+        h('p.soft', { style: 'margin:14px 0 0' }, 'Made a mistake? Tap the hole to fix it.'), strip(m, s, cur, n => { sel = { id, n }; draw(); }))];
+  }
+
+  // ---- setup
+  const emptied = pid => { const c = {}; for (const s of SLOTS) for (const k of s.keys) if (slotVal(s.path, k) === pid) c[`${s.path}/${k}`] = ''; return c; };
+  const move = (pid, t) => { if ((cfg.players[pid].team || '') !== t) store.setup({ [`players/${pid}/team`]: t, ...emptied(pid) }); };
+  const wins = r => r.filter(Boolean).length;
+  function chip(p) {
+    return h('button.chip', { id: 'c-' + p.id, 'data-p': p.id, 'aria-label': `${p.name}, handicap ${S.fmtHcp(p.hcp)}. Drag to a team, or tap to edit.`, onclick: e => { if (e.detail === 0) edit(p.id); } },
+      h('span.grip', { 'aria-hidden': 'true' }, '⠿'), h('span.nm', {}, p.name), h('b.cond', {}, S.fmtHcp(p.hcp)));
+  }
+  function edit(pid) {
+    const p = players().find(x => x.id === pid); if (!p) return;
+    const nm = h('input', { value: p.name, maxLength: 40, autocomplete: 'off' }), hc = h('input', { value: p.hcp == null ? '' : S.fmtHcp(p.hcp), placeholder: 'Leave blank if unknown', autocomplete: 'off' }), err = h('p.a', { role: 'alert' });
+    const close = () => { d.close(); d.remove(); };
+    const ok = t => { const v = S.parseHcp(hc.value), n = nm.value.trim(); if (!n) return void (err.textContent = 'Enter a name.');
+      if (v === undefined) return void (err.textContent = 'Handicap should be a number up to 54, like 12, 8.5 or +2.');
+      store.setup({ [`players/${pid}/name`]: n, [`players/${pid}/hcp`]: v }); if (t != null) move(pid, t); close(); };
+    let sure = false;
+    const d = h('dialog', { onclose: () => d.remove() }, h('h3', {}, 'Edit player'), h('label', {}, 'Name', nm), h('label', {}, 'Handicap', hc), err,
+      h('div.row', {}, h('button.ta', { onclick: () => ok('a') }, team('a')), h('button.tb', { onclick: () => ok('b') }, team('b')), h('button.quiet', { onclick: () => ok('') }, 'No team yet')),
+      h('div.row', {}, h('button', { onclick: () => ok() }, 'Save'), h('button.quiet', { onclick: close }, 'Cancel'),
+        h('button.quiet.a', { onclick: e => { if (!sure) { sure = true; e.target.textContent = 'Tap again to remove'; } else { store.setup({ [`players/${pid}`]: null, ...emptied(pid) }); close(); } } }, 'Remove')));
+    document.body.append(d); d.showModal();
+  }
+  function fairness(ps) {
+    const b = S.balance(ps), un = ps.filter(p => p.team && p.hcp == null).length, weak = b.stronger === 'a' ? 'b' : 'a';
+    const msg = b.gap == null ? 'Put players on both teams to compare them.' : !b.gap ? 'Dead even on average.' : `${team(b.stronger)} looks stronger on paper: its average handicap is ${b.gap} lower than ${team(weak)}’s.`;
+    const col = t => h('div', { class: t }, h('span', {}, team(t)), h('b.cond', {}, b[t].avg == null ? '–' : S.fmtHcp(b[t].avg)), h('span.soft', {}, `average, ${b[t].n} player${b[t].n === 1 ? '' : 's'}`));
+    return h('div.card', {}, h('div.fair', {}, col('a'), col('b')), h('p', { style: 'margin:10px 0 0;text-align:center' }, msg), b.a.n !== b.b.n && b.a.n > 0 && b.b.n > 0 && h('p', { style: 'margin:6px 0 0;text-align:center' }, `The teams are uneven: ${b.a.n} against ${b.b.n}.`),
+      un > 0 && h('p.soft', { style: 'margin:6px 0 0;text-align:center' }, `${un} player${un > 1 ? 's have' : ' has'} no handicap and ${un > 1 ? 'are' : 'is'} left out of the average.`),
+      h('p.soft', { style: 'margin:6px 0 0;text-align:center' }, 'Handicaps are only for comparing teams. They don’t change scores.'));
+  }
+  function fillSlots() {
+    const c = {}, ps = players(), hc = p => p.hcp ?? 99;
+    for (const kind of ['pairs', 'singles']) for (const t of 'ab') {
+      const ss = SLOTS.filter(s => s.path.startsWith(kind)), used = new Set(ss.flatMap(s => s.keys.map(k => slotVal(s.path, k))));
+      const free = ps.filter(p => p.team === t && !used.has(p.id)).sort((x, y) => hc(x) - hc(y));
+      for (const s of ss) for (const k of s.keys) if (k[0] === t && !slotVal(s.path, k) && free.length) c[`${s.path}/${k}`] = free.shift().id;
+    }
+    if (Object.keys(c).length) store.setup(c);
+  }
+  function choose(path, k, pid) {
+    const kind = path.split('/')[0], was = slotVal(path, k), c = {};
+    if (pid) for (const s of SLOTS) if (s.path.startsWith(kind)) for (const q of s.keys) if (slotVal(s.path, q) === pid) c[`${s.path}/${q}`] = was;   // already placed: swap
+    c[`${path}/${k}`] = pid; store.setup(c);
+  }
+  let addText = '', addMsg = '', wipe = false, showLink = false;
+  function setup() {
+    const ps = players(), pool = ps.filter(p => !p.team), started = Object.keys(store.remote?.scores || {}).some(m => MATCHES.some(x => x.id === m && wins(holes(x))));
+    const zone = (t, title, list) => h('section.zone', { 'data-zone': t, class: t ? '' : 'pool' }, h('h3', { class: t }, title, h('span.soft', {}, ` ${list.length}`)), h('div.chips', {}, list.map(chip)), !list.length && h('p.soft', {}, t ? 'Drag names here' : 'Everyone is on a team.'));
+    const slotSel = (s, k) => { const v = slotVal(s.path, k), t = k[0];
+      return h('select', { id: `${s.path}/${k}`.replace(/\//g, '-'), 'aria-label': `${s.label}, ${team(t)}`, class: t, onchange: e => choose(s.path, k, e.target.value) }, h('option', { value: '' }, 'Pick a player'),
+        ps.filter(p => p.team === t).map(p => h('option', { value: p.id, selected: p.id === v }, `${p.name} (${S.fmtHcp(p.hcp)})`))); };
+    const nameIn = t => h('label', {}, `Team ${t === 'a' ? 1 : 2} name`, h('input', { id: 'tn-' + t, value: team(t), maxLength: 24, onchange: e => store.setup({ [`teams/${t}/name`]: e.target.value.trim() || (t === 'a' ? 'Team 1' : 'Team 2') }) }));
+    const add = () => { const list = S.parsePlayers(addText); if (!list.length) return; let o = Math.max(0, ...ps.map(p => p.o)); const c = {};
+      for (const p of list) { o++; c['players/p' + Store.id()] = { name: p.name.slice(0, 40), team: '', o, ...(p.hcp == null ? {} : { hcp: p.hcp }) }; }
+      addText = ''; addMsg = `Added ${list.length}.`; store.setup(c); draw(true); };
+    const missing = SLOTS.reduce((n, s) => n + s.keys.filter(k => !slotVal(s.path, k)).length, 0), ph = ps.filter(p => /^Player \d+$/.test(p.name));
+    const url = location.origin + location.pathname + '#' + R.key;
+    return [h('h1', {}, 'Setup'), started && h('div.card', {}, h('b', {}, 'Scoring has started. '), 'If you change who is in a match, the scores already entered stay with that match.'),
+      h('div.card', {}, h('div.row', {}, nameIn('a'), nameIn('b'))),
+      h('h2', {}, 'Teams'), h('p.lead', {}, 'Drag each name onto a team. Tap a name to edit it.'),
+      h('div.zones', {}, (pool.length || !ps.length) && zone('', 'Not on a team', pool), zone('a', team('a'), ps.filter(p => p.team === 'a')), zone('b', team('b'), ps.filter(p => p.team === 'b')), !pool.length && ps.length > 0 && zone('', 'Not on a team', pool)),
+      h('h2', {}, 'How fair is it?'), fairness(ps),
+      h('h2', {}, 'Add players'), h('div.card', {}, h('label', { htmlFor: 'add' }, 'One per line, with the handicap if you know it. You can paste from your group chat.'),
+        h('textarea', { id: 'add', rows: 4, value: addText, placeholder: 'Dave Smith 12\nMike (18 hdc)', oninput: e => { addText = e.target.value; } }),
+        h('div.row', { style: 'margin-top:8px' }, h('button', { id: 'addb', onclick: add }, 'Add players'), ph.length > 0 && h('button.quiet', { id: 'rmph', onclick: () => store.setup(Object.assign({}, ...ph.map(p => ({ [`players/${p.id}`]: null, ...emptied(p.id) })))) }, `Remove ${ph.length} placeholder${ph.length > 1 ? 's' : ''}`)), addMsg && h('p.soft', { role: 'status' }, addMsg)),
+      h('h2', {}, 'Who plays who'), h('p.lead', {}, missing ? `${missing} spots still empty. ` : 'Every spot is filled. ', 'The same pairs play the scramble and the alternate shot.'),
+      missing > 0 && h('button.gold', { id: 'fill', style: 'width:100%;margin-bottom:10px', onclick: fillSlots }, 'Fill empty spots, lowest handicaps together'),
+      SLOTS.map((s, i) => [i === 0 && h('h3', {}, 'Saturday pairs'), i === 4 && h('h3', { style: 'margin-top:18px' }, 'Sunday singles'), h('div.card', {}, h('b', {}, s.label), h('div.slots', {}, s.keys.map(k => slotSel(s, k))))]),
+      h('h2', {}, 'Link for players'), h('div.card', {}, h('p', { style: 'margin:0 0 8px;overflow-wrap:anywhere' }, url),
+        h('button', { id: 'copy', onclick: e => { const b = e.target; navigator.clipboard?.writeText(url).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Press and hold the link to copy'; }); } }, 'Copy link'),
+        h('p.soft', { style: 'margin:8px 0 0' }, 'Anyone with this link can see and enter scores. It leaves out this Setup page, but it isn’t a lock, so only share it with the group.')),
+      h('h2', {}, 'Start over'), h('div.card', {}, h('p', { style: 'margin:0 0 8px' }, 'Clears every score, for everyone. Use it after trying things out, before the first round.'),
+        !wipe ? h('button.quiet.a', { id: 'wipe', onclick: () => { wipe = true; draw(true); } }, 'Clear all scores') : h('div.row', {},
+          h('button.ta', { id: 'wipe2', onclick: () => { for (const m of MATCHES) for (let n = m.first; n < m.first + m.len; n++) if (store.hole(m.id, n)) store.score(m.id, n, 'x'); wipe = false; draw(true); } }, `Yes, clear ${MATCHES.reduce((n, m) => n + wins(holes(m)), 0)} holes`),
+          h('button.quiet', { id: 'wipe0', onclick: () => { wipe = false; draw(true); } }, 'Keep them')))];
+  }
+
+  // ---- dragging: works with a mouse, the grip on a phone, or press-and-hold on a phone
+  addEventListener('pointerdown', e => {
+    const c = e.target.closest?.('.chip'); if (!c || e.button || drag) return;
+    const grip = !!e.target.closest('.grip'); drag = { id: e.pointerId, pid: c.dataset.p, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, touch: e.pointerType !== 'mouse', free: grip || e.pointerType === 'mouse', on: false };
+    if (!drag.free) drag.t = setTimeout(() => { if (drag) lift(); }, 280);
+  });
+  function lift() {
+    drag.on = true; const c = document.getElementById('c-' + drag.pid); if (!c) return void drop(false);
+    drag.g = c.cloneNode(true); drag.g.removeAttribute('id'); drag.g.classList.add('ghost'); document.body.append(drag.g); c.classList.add('lift'); navigator.vibrate?.(15); place();
+    const roll = () => { if (!drag?.on) return; const y = drag.cy, H = innerHeight - 70; if (y < 80) scrollBy(0, -9); else if (y > H - 60) scrollBy(0, 9); place(); requestAnimationFrame(roll); }; roll();
+  }
+  function place() {
+    drag.g.style.left = drag.cx + 'px'; drag.g.style.top = drag.cy + 'px';
+    const z = document.elementFromPoint(drag.cx, drag.cy)?.closest('[data-zone]') || null;
+    if (z !== drag.z) { drag.z?.classList.remove('over'); z?.classList.add('over'); drag.z = z; }
+  }
+  addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return; drag.cx = e.clientX; drag.cy = e.clientY;
+    const far = Math.hypot(drag.cx - drag.x, drag.cy - drag.y) > 6;
+    if (drag.on) place(); else if (far && drag.free) lift(); else if (far) { clearTimeout(drag.t); drag = null; }
+  });
+  function drop(ok) { const d = drag; drag = null; if (!d) return; clearTimeout(d.t); d.g?.remove(); d.z?.classList.remove('over'); document.getElementById('c-' + d.pid)?.classList.remove('lift');
+    if (d.on) { if (ok && d.z && cfg.players?.[d.pid]) move(d.pid, d.z.dataset.zone); draw(true); } else if (ok) edit(d.pid); }
+  addEventListener('pointerup', e => { if (drag?.id === e.pointerId) drop(true); });
+  addEventListener('pointercancel', e => { if (drag?.id === e.pointerId) drop(false); });
+  addEventListener('touchmove', e => { if (drag?.on) e.preventDefault(); }, { passive: false });
+  addEventListener('contextmenu', e => { if (e.target.closest?.('.chip')) e.preventDefault(); });
+
+  // ---- messages about the connection and unsent scores
+  function notices() {
+    const out = [], n = store.pendingHoles, clock = new Date(store.synced).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (store.denied) return [h('div.note.bad', {}, 'This link isn’t working. Check that you opened the whole link you were sent.')];
+    for (const c of store.conflicts) { const [id, hn] = c.k.split('/h'), m = MATCHES.find(x => x.id === id); if (!m) continue; const w = r => r === 'x' ? 'no score' : r === 'h' ? 'halved' : `${team(r)} won`;
+      out.push(h('div.note.bad', { role: 'alert' }, h('b', {}, `${m.name}, hole ${hn}: two different scores. `), `${sideText(m, 'a')} vs ${sideText(m, 'b')}. Someone else saved “${w(c.theirs)}”. You entered “${w(c.mine)}”. Which is right?`,
+        h('div.row', {}, h('button', { onclick: () => store.resolve(c.k, false) }, `Keep “${w(c.theirs)}”`), h('button', { onclick: () => store.resolve(c.k, true) }, `Use “${w(c.mine)}”`)))); }
+    const what = n ? `${n} score${n > 1 ? 's' : ''}` : 'Your setup changes';
+    if (store.failed) out.push(h('div.note.bad', {}, `${what} couldn’t be saved to the shared board. Still kept on this phone. Tell whoever set this up.`));
+    else if (store.pending && !store.live) out.push(h('div.note', {}, `No signal. ${what} ${n === 1 ? 'is' : 'are'} kept on this phone and will send by ${n === 1 ? 'itself' : 'themselves'} when you’re back.`));
+    else if (!store.live && store.loaded && slow) out.push(h('div.note', {}, `No signal. Showing scores from ${clock}.`));
+    if (!store.storageOk) out.push(h('div.note.bad', {}, 'This browser won’t let the page keep unsent scores. Leave the page open until they’re sent, or turn off private browsing.'));
+    return out;
+  }
+  // Never redraw between finger down and tap: replacing the button under a finger would lose the tap.
+  let slow = false, noteKey = '', down = 0, owed = false;
+  addEventListener('pointerdown', () => { down = Date.now(); }, true);
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { down = 0; if (owed) draw(); }, 60), true);
+  function draw(force) {
+    if (!store) return;
+    if (!force && Date.now() - down < 4000) { owed = true; return; }
+    owed = false;
+    cfg = store.config(); const ns = notices(), key = ns.map(n => n.textContent).join('|');
+    if (key !== noteKey) { noteKey = key; $('#notices').replaceChildren(...ns); }
+    const v = R.view, tab = v === 'match' ? 'matches' : v;
+    $('#tabs').replaceChildren(...[['board', 'Leaderboard'], ['matches', 'Matches'], ['score', 'Enter scores'], ...(mem.get('setup') ? [['setup', 'Setup']] : [])].map(([k, n]) => h('a', { href: link(k), 'aria-current': k === tab ? 'page' : null }, n)));
+    // Don't redraw setup under someone who is typing or dragging.
+    const f = document.activeElement; if (v === 'setup' && !force && (drag || (f && /INPUT|TEXTAREA|SELECT/.test(f.tagName) && $('#view').contains(f)))) return;
+    let kids;
+    if (!store.loaded) kids = [h('p.empty', {}, store.denied ? '' : slow ? 'Can’t reach the scores yet. Still trying…' : 'Loading…')];
+    else if (!store.remote?.config) kids = [h('p.empty', {}, 'This event hasn’t been set up yet.'), v === 'setup' && h('button.gold', { onclick: () => store.setup({ 'teams/a/name': 'Team 1', 'teams/b/name': 'Team 2' }) }, 'Start setup')];
+    else kids = { board, matches, setup, match: () => matchView(R.id), score: () => R.id ? scoreView(R.id) : pickTeam() }[v]?.() || board();
+    const id = f?.id; $('#view').replaceChildren(...kids.flat(9).filter(Boolean)); if (id && f !== document.activeElement) document.getElementById(id)?.focus({ preventScroll: true });
+  }
+  document.addEventListener('click', e => { if (R.view === 'setup' && e.target.closest?.('#view button:not(#copy)')) setTimeout(() => draw(true), 0); });
+  document.addEventListener('focusout', () => setTimeout(() => R.view === 'setup' && draw(), 0));
+  function route() {
+    const old = R; R = parse();
+    if (!R.key) { $('#view').replaceChildren(h('h1', {}, 'Golf weekend leaderboard'), h('p', {}, 'Open the full link you were sent to see the scores.')); return; }
+    if (R.view === 'setup') mem.set('setup', '1');
+    if (!store || old.key !== R.key) { if (store) return location.reload(); myTeam = mem.get('team'); globalThis.rcStore = store = new Store(RC_DB, R.key, () => draw()); setTimeout(() => { slow = true; draw(); }, 6000); }
+    if (old.view !== R.view || old.id !== R.id) { sel = null; last = null; wipe = false; addMsg = ''; scrollTo(0, 0); }
+    draw(true);
+  }
+  addEventListener('hashchange', route); route();
+  if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();

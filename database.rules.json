@@ -1,0 +1,23 @@
+{
+  "rules": {
+    "events": {
+      "$key": {
+        ".read": "root.child('keys').child($key).val() === true",
+        "config": {
+          ".write": "root.child('keys').child($key).val() === true",
+          ".validate": "newData.hasChildren(['teams'])"
+        },
+        "scores": {
+          "$match": {
+            ".validate": "$match.matches(/^([fb][1-4]|s[1-8])$/)",
+            "$hole": {
+              ".write": "root.child('keys').child($key).val() === true && newData.child('v').val() === (data.exists() ? data.child('v').val() + 1 : 1)",
+              ".validate": "$hole.matches(/^h([1-9]|1[0-8])$/) && newData.hasChildren(['r', 'v', 'id']) && newData.child('r').val().matches(/^[abhx]$/) && newData.child('id').isString() && newData.child('id').val().length < 40",
+              "$other": { ".validate": "$other === 'r' || $other === 'v' || $other === 'id'" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
