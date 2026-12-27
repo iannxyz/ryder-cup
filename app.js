@@ -184,7 +184,7 @@
     const ask = (key, label, yes, run, cls = 'quiet') => sure === key
       ? h('div.row', {}, h('button.ta', { id: 'yes-' + key, onclick: () => { sure = ''; run(); } }, yes), h('button.quiet', { id: 'no-' + key, onclick: () => { sure = ''; } }, 'Cancel'))
       : h('button', { id: 'ask-' + key, class: cls, onclick: () => { sure = key; } }, label);
-    const clear = any && h('div', { style: 'margin:0 0 12px' }, sure === 'clear' && h('p.lead', { style: 'margin:0 0 8px' }, 'This takes everyone off their team and empties the matchups. Players, handicaps and scores stay.'), ask('clear', 'Clear teams', 'Yes, clear teams', clearTeams, 'quiet wide'));
+    const clear = h('div', { style: 'margin:0 0 12px' }, any && sure === 'clear' && h('p.lead', { style: 'margin:0 0 8px' }, 'This takes everyone off their team and empties the matchups. Players, handicaps and scores stay.'), any ? ask('clear', 'Clear teams', 'Yes, clear teams', clearTeams, 'quiet wide') : h('button.quiet.wide', { id: 'ask-clear', disabled: true }, 'Teams are clear'));
     return [clear, [h('h2', {}, 'Saved setups'), h('div.card', {}, h('p', { style: 'margin:0 0 8px' }, 'Save the teams and matchups as they are now, so you can come back to them.'),
         h('label', {}, 'Name', h('input', { id: 'svname', value: saveName, maxLength: 40, placeholder: `Setup ${list.filter(([k]) => k !== 'auto').length + 1}`, oninput: e => { saveName = e.target.value; } })),
         h('button', { id: 'svb', style: 'margin-top:8px', disabled: !any, onclick: () => { store.setup({ ['saved/s' + Store.id()]: snapshot(saveName.trim() || `Setup ${list.filter(([k]) => k !== 'auto').length + 1}`) }); saveName = ''; } }, 'Save this setup'),
