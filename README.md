@@ -24,7 +24,7 @@ Links: `…/#KEY` for players, `…/#KEY/setup` for the organizer. Local: `http:
 
 ## Going live (needs the owner's OK first)
 1. Owner creates a Firebase project (free Spark plan) and a Realtime Database, locked mode.
-2. Paste `database.rules.json` into its Rules tab.
-3. In the Data tab add `keys/<long random key>` = `true`. The key goes in the link, never in the code.
+2. Paste `database.rules.json` into its Rules tab, with PRIVATE_KEY replaced by a long random key.
+3. The key also goes in the link. Never put the real one in this repository.
 4. Put the database address in `config.js`, publish the page, without `dev/`.
 5. Open `#KEY/setup`, tap Start setup, add players. Then test on real phones, including airplane mode.
