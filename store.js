@@ -96,7 +96,19 @@ class Store {
     this.setOut(k, useMine ? { r: e.r, v: e.conflict.v + 1, prev: e.prev, id: e.id } : null);
     this.onChange(); this.flushSoon(0);
   }
-  setup(changes) { Object.assign(this.cfg, changes); this.put('cfg', this.cfg); this.onChange(); this.flushSoon(0); }
+  // Firebase refuses an update that names both a thing and something inside it, so overlapping unsent changes are folded together.
+  setup(changes) {
+    for (const [k, v] of Object.entries(changes)) {
+      for (const p of Object.keys(this.cfg)) if (p.startsWith(k + '/')) delete this.cfg[p];
+      const up = Object.keys(this.cfg).find(p => k.startsWith(p + '/'));
+      if (!up) { this.cfg[k] = v; continue; }
+      const top = structuredClone(this.cfg[up]) || {}, ks = k.slice(up.length + 1).split('/'); let o = top;
+      for (const x of ks.slice(0, -1)) o = o[x] = o[x] && typeof o[x] === 'object' ? o[x] : {};
+      if (v === null) delete o[ks.at(-1)]; else o[ks.at(-1)] = v;
+      this.cfg[up] = top;
+    }
+    this.put('cfg', this.cfg); this.onChange(); this.flushSoon(0);
+  }
   flushSoon(ms) { clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), ms); }
   async flush() {
     if (this.busy) { this.again = true; return; }

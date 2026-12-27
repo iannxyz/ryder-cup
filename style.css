@@ -86,3 +86,4 @@ dialog { border:0; border-radius:10px; background:var(--cream); color:var(--ink)
 @media (max-width:480px) { #tabs a { font-size:17px; } }
 h2 { text-wrap:balance; }
 @media (max-width:480px) { h2 { font-size:19px; } .hero { height:186px; } }
+.saved { border-top:1px solid var(--line); margin-top:14px; padding-top:12px; overflow-wrap:anywhere; }

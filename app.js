@@ -163,6 +163,36 @@
     if (pid) for (const s of SLOTS) if (s.path.startsWith(kind)) for (const q of s.keys) if (slotVal(s.path, q) === pid) c[`${s.path}/${q}`] = was;   // already placed: swap
     c[`${path}/${k}`] = pid; store.setup(c);
   }
+  // ---- saved setups: who is on which team, and who plays who
+  const snapshot = name => ({ name, at: Date.now(), teams: { a: team('a'), b: team('b') }, pairs: cfg.pairs || null, singles: cfg.singles || null,
+    players: Object.fromEntries(players().map(p => [p.id, { name: p.name, team: p.team, hcp: p.hcp, o: p.o }])) });
+  function clearTeams() {
+    const c = { 'saved/auto': snapshot('Before the last clear'), pairs: null, singles: null };
+    for (const p of players()) c[`players/${p.id}/team`] = '';
+    store.setup(c);
+  }
+  // Names and handicaps stay as they are now, so a TBD that has since become a real person is not undone.
+  function useSaved(id) {
+    const v = cfg.saved?.[id]; if (!v) return;
+    const c = { pairs: v.pairs || null, singles: v.singles || null, 'teams/a/name': v.teams.a, 'teams/b/name': v.teams.b };
+    for (const p of players()) c[`players/${p.id}/team`] = v.players?.[p.id]?.team || '';
+    for (const [pid, p] of Object.entries(v.players || {})) if (!cfg.players?.[pid]) c[`players/${pid}`] = p;
+    store.setup(c);
+  }
+  function savedCard() {
+    const list = Object.entries(cfg.saved || {}).sort((x, y) => y[1].at - x[1].at), any = players().some(p => p.team);
+    const ask = (key, label, yes, run, cls = 'quiet') => sure === key
+      ? h('div.row', {}, h('button.ta', { id: 'yes-' + key, onclick: () => { sure = ''; run(); } }, yes), h('button.quiet', { id: 'no-' + key, onclick: () => { sure = ''; } }, 'Cancel'))
+      : h('button', { id: 'ask-' + key, class: cls, onclick: () => { sure = key; } }, label);
+    return [any && h('div', { style: 'margin-top:10px' }, sure === 'clear' && h('p.lead', { style: 'margin:0 0 8px' }, 'This takes everyone off their team and empties the matchups. Players, handicaps and scores stay.'), ask('clear', 'Clear teams', 'Yes, clear teams', clearTeams, 'quiet wide')),
+      h('h2', {}, 'Saved setups'), h('div.card', {}, h('p', { style: 'margin:0 0 8px' }, 'Save the teams and matchups as they are now, so you can come back to them.'),
+        h('label', {}, 'Name', h('input', { id: 'svname', value: saveName, maxLength: 40, placeholder: `Setup ${list.filter(([k]) => k !== 'auto').length + 1}`, oninput: e => { saveName = e.target.value; } })),
+        h('button', { id: 'svb', style: 'margin-top:8px', disabled: !any, onclick: () => { store.setup({ ['saved/s' + Store.id()]: snapshot(saveName.trim() || `Setup ${list.filter(([k]) => k !== 'auto').length + 1}`) }); saveName = ''; } }, 'Save this setup'),
+        list.map(([id, v]) => h('div.saved', {}, h('div', {}, h('b', {}, v.name), h('div.soft', {}, `${new Date(v.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}, ${v.teams.a} ${Object.values(v.players || {}).filter(p => p.team === 'a').length} v ${v.teams.b} ${Object.values(v.players || {}).filter(p => p.team === 'b').length}`)),
+          sure === 'use' + id && h('p', { style: 'margin:6px 0' }, 'This replaces the teams and matchups you have now. Names and handicaps stay as they are.'),
+          h('div.row', { style: 'margin-top:6px' }, sure !== 'del' + id && ask('use' + id, 'Use this setup', 'Yes, use it', () => useSaved(id), ''), sure !== 'use' + id && ask('del' + id, 'Delete', 'Yes, delete it', () => store.setup({ ['saved/' + id]: null }))))))];
+  }
+  let sure = '', saveName = '';
   let addText = '', addMsg = '', wipe = false, showLink = false;
   function setup() {
     const ps = players().sort((x, y) => (x.hcp ?? 99) - (y.hcp ?? 99) || x.o - y.o), pool = ps.filter(p => !p.team), started = Object.keys(store.remote?.scores || {}).some(m => MATCHES.some(x => x.id === m && wins(holes(x))));
@@ -179,7 +209,7 @@
     return [h('h1', {}, 'Setup'), started && h('div.card', {}, h('b', {}, 'Scoring has started. '), 'If you change who is in a match, the scores already entered stay with that match.'),
       h('div.card', {}, h('label', { style: 'margin-bottom:10px' }, 'Event name', h('input', { id: 'evname', value: cfg.name || '', maxLength: 30, onchange: e => store.setup({ name: e.target.value.trim() || null }) })), h('div.row', {}, nameIn('a'), nameIn('b'))),
       h('h2', {}, 'Teams'), h('p.lead', {}, 'Drag each name onto a team. Tap a name to edit it. Lowest handicaps are at the top.'),
-      h('div.zones', {}, (pool.length || !ps.length) && zone('', 'Not on a team', pool), zone('a', team('a'), ps.filter(p => p.team === 'a')), zone('b', team('b'), ps.filter(p => p.team === 'b')), !pool.length && ps.length > 0 && zone('', 'Not on a team', pool)),
+      h('div.zones', {}, (pool.length || !ps.length) && zone('', 'Not on a team', pool), zone('a', team('a'), ps.filter(p => p.team === 'a')), zone('b', team('b'), ps.filter(p => p.team === 'b')), !pool.length && ps.length > 0 && zone('', 'Not on a team', pool)), savedCard(),
       h('h2', {}, 'How fair is it?'), fairness(ps),
       h('h2', {}, 'Add players'), h('div.card', {}, h('label', { htmlFor: 'add' }, 'One per line, with the handicap if you know it. You can paste from your group chat.'),
         h('textarea', { id: 'add', rows: 4, value: addText, placeholder: 'Dave Smith 12\nMike (18 hdc)', oninput: e => { addText = e.target.value; } }),
@@ -265,7 +295,7 @@
     if (!R.key) { $('#view').replaceChildren(h('h1', {}, 'Golf weekend leaderboard'), h('p', {}, 'Open the full link you were sent to see the scores.')); return; }
     if (R.view === 'setup') mem.set('setup', '1');
     if (!store || old.key !== R.key) { if (store) return location.reload(); myTeam = mem.get('team'); globalThis.rcStore = store = new Store(RC_DB, R.key, () => draw()); setTimeout(() => { slow = true; draw(); }, 6000); }
-    if (old.view !== R.view || old.id !== R.id) { sel = null; last = null; wipe = false; addMsg = ''; scrollTo(0, 0); }
+    if (old.view !== R.view || old.id !== R.id) { sel = null; last = null; wipe = false; addMsg = ''; sure = ''; scrollTo(0, 0); }
     draw(true);
   }
   addEventListener('hashchange', route); route();
