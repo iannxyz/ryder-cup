@@ -55,14 +55,15 @@
   // ---- views
   function board() {
     const all = MATCHES.map(m => ({ m, s: status(m) })), o = S.overall(all.map(x => x.s)), playing = all.filter(x => x.s.played && !x.s.final).length, done = all.filter(x => x.s.final).length;
-    const head = o.outcome === 'tie' ? 'All tied, 8 to 8' : o.outcome ? `${team(o.outcome)} wins the cup` : `${team('a')} v ${team('b')}`;
+    const head = o.outcome === 'tie' ? 'All tied, 8 to 8' : o.outcome ? `${team(o.outcome)} wins the cup` : cfg.name || `${team('a')} v ${team('b')}`;
+    const sub = o.outcome && cfg.name ? cfg.name : 'January 2 and 3, 2027';
     const pts = t => h('div.panel', { class: t }, h('h2', {}, team(t)), h('div.pts', {}, S.fmtPoints(o[t])));
     const fill = (v, i) => Math.max(0, Math.min(1, v - i)) * 100;
     const track = h('div.track', { 'aria-hidden': 'true' }, Array.from({ length: 16 }, (_, i) => h('i', {}, h('b.fa', { style: `width:${fill(o.a, i)}%` }), h('b.fb', { style: `width:${fill(o.b, 15 - i)}%` }))));
     const kinds = [['f', 'Scramble'], ['b', 'Alternate shot'], ['s', 'Singles']];
     const live = all.filter(x => x.s.played && !x.s.final).map(x => x.m), order = today()[0].d === 2 ? 'sfb' : 'fbs';
     const next = all.filter(x => !x.s.played).map(x => x.m).sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind)), up = next.filter(m => m.kind === next[0].kind).slice(0, 4);
-    return [h('header.hero', {}, svg(COURSE), h('div.title', {}, h('h1', {}, head), h('p', {}, 'January 2 and 3, 2027'))),
+    return [h('header.hero', {}, svg(COURSE), h('div.title', {}, h('h1', {}, head), h('p', {}, sub))),
       h('div.score', {}, pts('a'), svg(CUP), pts('b')), track,
       h('p.target', {}, h('b', {}, `${S.fmtPoints(o.target)} points wins the cup`), h('span', {}, `${done} of 16 matches finished`)),
       live.length > 0 && [h('h2', {}, 'On the course now'), live.map(m => row(m, 'match'))],
@@ -176,7 +177,7 @@
     const missing = SLOTS.reduce((n, s) => n + s.keys.filter(k => !slotVal(s.path, k)).length, 0), ph = ps.filter(p => /^Player \d+$/.test(p.name));
     const url = location.origin + location.pathname + '#' + R.key;
     return [h('h1', {}, 'Setup'), started && h('div.card', {}, h('b', {}, 'Scoring has started. '), 'If you change who is in a match, the scores already entered stay with that match.'),
-      h('div.card', {}, h('div.row', {}, nameIn('a'), nameIn('b'))),
+      h('div.card', {}, h('label', { style: 'margin-bottom:10px' }, 'Event name', h('input', { id: 'evname', value: cfg.name || '', maxLength: 30, onchange: e => store.setup({ name: e.target.value.trim() || null }) })), h('div.row', {}, nameIn('a'), nameIn('b'))),
       h('h2', {}, 'Teams'), h('p.lead', {}, 'Drag each name onto a team. Tap a name to edit it. Lowest handicaps are at the top.'),
       h('div.zones', {}, (pool.length || !ps.length) && zone('', 'Not on a team', pool), zone('a', team('a'), ps.filter(p => p.team === 'a')), zone('b', team('b'), ps.filter(p => p.team === 'b')), !pool.length && ps.length > 0 && zone('', 'Not on a team', pool)),
       h('h2', {}, 'How fair is it?'), fairness(ps),
@@ -245,7 +246,7 @@
     if (!store) return;
     if (!force && Date.now() - down < 4000) { owed = true; return; }
     owed = false;
-    cfg = store.config(); const ns = notices(), key = ns.map(n => n.textContent).join('|');
+    cfg = store.config(); document.title = cfg.name ? `${cfg.name} leaderboard` : 'Golf weekend leaderboard'; const ns = notices(), key = ns.map(n => n.textContent).join('|');
     if (key !== noteKey) { noteKey = key; $('#notices').replaceChildren(...ns); }
     const v = R.view, tab = v === 'match' ? 'matches' : v;
     $('#tabs').replaceChildren(...[['board', 'Leaderboard'], ['matches', 'Matches'], ['score', 'Enter scores'], ...(mem.get('setup') ? [['setup', 'Setup']] : [])].map(([k, n]) => h('a', { href: link(k), 'aria-current': k === tab ? 'page' : null }, n)));
