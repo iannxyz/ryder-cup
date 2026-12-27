@@ -8,8 +8,8 @@
 
   // ---- the fixed shape of the weekend
   const DAYS = [
-    { d: 1, title: 'Sat Jan 2, Oak Glen', groups: [['f', 'Scramble, front 9'], ['b', 'Alternate shot, back 9']] },
-    { d: 2, title: 'Sun Jan 3, Willow Glen', groups: [['s', 'Singles, 18 holes']] }];
+    { d: 1, title: 'Saturday, Oak Glen', groups: [['f', 'Scramble, front 9'], ['b', 'Alternate shot, back 9']] },
+    { d: 2, title: 'Sunday, Willow Glen', groups: [['s', 'Singles, 18 holes']] }];
   const T1 = ['10:20', '10:30', '10:40', '10:50'], T2 = ['9:15', '9:25', '9:35', '9:45'];
   const MATCHES = [];
   for (const k of 'fb') for (let i = 1; i <= 4; i++) MATCHES.push({ id: k + i, kind: k, len: 9, first: k === 'f' ? 1 : 10, slot: `pairs/g${i}`, per: 2, when: k === 'f' ? T1[i - 1] : 'after the front 9', name: k === 'f' ? 'Scramble' : 'Alternate shot' });
@@ -34,29 +34,54 @@
   const status = m => S.matchStatus(holes(m), m.len, m.first);
   const word = (r, m) => r === 'h' ? 'Halved' : r === 'a' || r === 'b' ? `${team(r)} won` : 'Cleared';
 
+  // ---- artwork (fixed drawings, no names in here)
+  const svg = s => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content.firstElementChild; };
+  const COURSE = `<svg class="course" viewBox="0 0 800 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2419"/><stop offset=".5" stop-color="#2c5a3c"/><stop offset=".8" stop-color="#d9a94e"/><stop offset="1" stop-color="#f3d793"/></linearGradient>
+    <linearGradient id="grn" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fa04c"/><stop offset="1" stop-color="#2f6a37"/></linearGradient></defs>
+    <path fill="url(#sky)" d="M0 0h800v260H0z"/><circle cx="250" cy="176" r="30" fill="#fff1c4"/>
+    <path fill="#5d7f4d" d="M0 178c90-34 170-22 260-6s190-34 300-22 170 22 240 6v104H0z"/>
+    <g fill="#16402b"><path d="M0 196c60-10 120-4 180 4s90 2 130-2v62H0z"/><path d="M20 200l16-52 16 52zM48 202l13-42 13 42zM78 204l17-60 17 60zM116 204l12-36 12 36zM690 196l17-62 17 62zM722 198l14-46 14 46zM752 198l18-66 18 66zM660 198l12-36 12 36z"/></g>
+    <path fill="#245a35" d="M0 214c140-20 250 0 390-6s270-22 410-8v60H0z"/>
+    <path fill="url(#grn)" d="M250 260c20-34 130-48 260-46s230 16 290 34v12z"/>
+    <path fill="#ecd9a4" d="M330 236c18-10 62-10 74 0s-14 16-38 16-50-8-36-16z"/><path fill="#c9b077" d="M330 236c18-10 62-10 74 0-20-4-54-5-74 0z"/>
+    <g transform="translate(42 2)"><ellipse cx="560" cy="229" rx="13" ry="3.5" fill="#123322"/><path stroke="#fff" stroke-width="3.5" d="M560 229V108"/>
+    <path fill="#b3202a" d="M562 108c18-8 30 6 50 0v17c-20 6-32-8-50 0z"/><path fill="#1b4690" d="M562 125c18-8 30 6 50 0v17c-20 6-32-8-50 0z"/><circle cx="532" cy="233" r="4.5" fill="#fff"/></g></svg>`;
+  const CUP = `<svg class="cup" viewBox="0 0 100 150" aria-hidden="true"><defs><linearGradient id="au" x1="0" x2="1"><stop offset="0" stop-color="#9a6d1c"/><stop offset=".3" stop-color="#fbe9a8"/><stop offset=".55" stop-color="#d9a93c"/><stop offset="1" stop-color="#8a5f17"/></linearGradient></defs>
+    <g fill="none" stroke="url(#au)" stroke-width="5"><path d="M26 48C4 44 4 82 33 80"/><path d="M74 48c22-4 22 34-7 32"/></g>
+    <g fill="url(#au)"><circle cx="50" cy="9" r="5"/><path d="M47 12h6l2 10H45zM30 36c0-10 10-15 20-15s20 5 20 15zM24 38h52v6H24zM27 46h46c0 30-8 44-19 48v12h-8V94C35 90 27 76 27 46zM40 106h20l4 9H36z"/></g>
+    <path fill="#3a2413" d="M30 115h40l4 27H26z"/><path fill="url(#au)" d="M37 122h26v12H37zM22 142h56v6H22z"/></svg>`;
+
   // ---- views
   function board() {
     const all = MATCHES.map(m => ({ m, s: status(m) })), o = S.overall(all.map(x => x.s)), playing = all.filter(x => x.s.played && !x.s.final).length, done = all.filter(x => x.s.final).length;
-    const head = o.outcome === 'tie' ? 'It’s a tie, 8 to 8' : o.outcome ? `${team(o.outcome)} wins` : 'Leaderboard';
-    const pts = t => h('div.team', { class: t }, h('h3', {}, team(t)), h('div.pts.cond', {}, S.fmtPoints(o[t])));
+    const head = o.outcome === 'tie' ? 'All tied, 8 to 8' : o.outcome ? `${team(o.outcome)} wins the cup` : `${team('a')} v ${team('b')}`;
+    const pts = t => h('div.panel', { class: t }, h('h2', {}, team(t)), h('div.pts', {}, S.fmtPoints(o[t])));
+    const fill = (v, i) => Math.max(0, Math.min(1, v - i)) * 100;
+    const track = h('div.track', { 'aria-hidden': 'true' }, Array.from({ length: 16 }, (_, i) => h('i', {}, h('b.fa', { style: `width:${fill(o.a, i)}%` }), h('b.fb', { style: `width:${fill(o.b, 15 - i)}%` }))));
     const kinds = [['f', 'Scramble'], ['b', 'Alternate shot'], ['s', 'Singles']];
-    return [h('h1', {}, head), h('div.board', {}, pts('a'), pts('b')),
-      h('div.race', { 'aria-hidden': 'true' }, h('i.fa', { style: `width:${o.a / 16 * 100}%` }), h('i.fb', { style: `width:${o.b / 16 * 100}%` })),
-      h('p.lead', { style: 'margin:0' }, `First to ${S.fmtPoints(o.target)} wins. ${done} of 16 matches finished${playing ? `, ${playing} being played` : ''}.`),
-      h('h2', {}, 'Points so far'),
-      h('div.card', {}, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th.a', {}, team('a')), h('th.b', {}, team('b')), h('th', {}, 'Left'))),
+    const live = all.filter(x => x.s.played && !x.s.final).map(x => x.m), order = today()[0].d === 2 ? 'sfb' : 'fbs';
+    const next = all.filter(x => !x.s.played).map(x => x.m).sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind)), up = next.filter(m => m.kind === next[0].kind).slice(0, 4);
+    return [h('header.hero', {}, svg(COURSE), h('div.title', {}, h('h1', {}, head), h('p', {}, 'January 2 and 3, 2027'))),
+      h('div.score', {}, pts('a'), svg(CUP), pts('b')), track,
+      h('p.target', {}, h('b', {}, `${S.fmtPoints(o.target)} points wins the cup`), h('span', {}, `${done} of 16 matches finished`)),
+      live.length > 0 && [h('h2', {}, 'On the course now'), live.map(m => row(m, 'match'))],
+      !live.length && up.length > 0 && [h('h2', {}, `Up next: ${up[0].name.toLowerCase()}`), up.map(m => row(m, 'match'))],
+      h('a.btn.gold.wide', { href: link('score') }, 'Enter scores'),
+      h('h2', {}, 'Points by format'),
+      h('div.card.plates', {}, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th.a', {}, team('a')), h('th.b', {}, team('b')), h('th', {}, 'To play'))),
         h('tbody', {}, kinds.map(([k, n]) => { const g = all.filter(x => x.m.kind === k).map(x => x.s), p = S.teamPoints(g);
-          return h('tr', {}, h('th', { scope: 'row' }, n), h('td', {}, S.fmtPoints(p.a)), h('td', {}, S.fmtPoints(p.b)), h('td', {}, g.filter(s => !s.final).length)); })))),
-      h('a.btn.gold', { href: link('score'), style: 'width:100%' }, 'Enter scores')];
+          return h('tr', {}, h('th', { scope: 'row' }, n), h('td', {}, S.fmtPoints(p.a)), h('td', {}, S.fmtPoints(p.b)), h('td', {}, g.filter(s => !s.final).length)); }))))];
   }
   function row(m, to) {
     const s = status(m), [l1, l2] = s.final || !s.played ? [s.played ? s.text : 'vs', ''] : s.text.split(/ (?=thru)|, /);
-    return h('a.match', { href: link(to, m.id), id: 'm-' + m.id }, h('span.nm', { class: s.leader === 'a' ? 'up' : '' }, sideText(m, 'a')),
-      h('span.st.cond', { class: s.leader || '' }, l1, l2 && h('small', {}, l2), s.final && h('small', {}, 'Final')), h('span.nm', { class: s.leader === 'b' ? 'up' : '' }, sideText(m, 'b')));
+    const nm = t => h('span.nm', { class: t + (s.leader === t ? ' up' : '') }, sideText(m, t));
+    return h('a.match', { href: link(to, m.id), id: 'm-' + m.id, class: s.final ? 'final' : '' }, nm('a'),
+      h('span.st', { class: s.leader || (s.played ? 'sq' : '') }, h('b', {}, l1), l2 && h('small', {}, l2), s.final && h('small', {}, 'Final'), !s.played && m.kind !== 'b' && h('small', {}, m.when)), nm('b'));
   }
   const today = () => { const d = new Date(); return d.getFullYear() === 2027 && d.getMonth() === 0 && d.getDate() >= 3 ? [DAYS[1], DAYS[0]] : DAYS; };
   const lists = to => today().map(day => day.groups.map(([k, n]) => [h('h2', {}, `${day.title.split(',')[0]}: ${n}`), MATCHES.filter(m => m.kind === k).map(m => row(m, to))]));
-  const sides = () => h('div.vs', {}, h('span', {}, team('a')), h('span', {}, ''), h('span', {}, team('b')));
+  const sides = () => h('div.sides', { 'aria-hidden': 'true' }, h('span.a', {}, team('a')), h('span.b', {}, team('b')));
   const matches = () => [h('h1', {}, 'Matches'), sides(), lists('match')];
 
   function pickTeam() {
