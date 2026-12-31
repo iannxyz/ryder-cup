@@ -55,9 +55,10 @@
 
   // Counts down to Saturday's first tee time, in California time whatever the phone is set to. Gone once play starts.
   const FIRST_TEE = Date.parse('2027-01-02T10:20:00-08:00');
-  function countdown() {
+  function countdown(slim) {
     const min = Math.ceil((FIRST_TEE - Date.now()) / 60000); if (min <= 0) return null;
     const part = (n, w) => h('span', {}, h('b', {}, n), ` ${w}${n === 1 ? '' : 's'}`);
+    if (slim) return h('p.count.slim', { role: 'timer' }, 'First tee in ', h('b', {}, `${Math.floor(min / 60)}h ${min % 60}m`));
     return h('div.count', { role: 'timer' }, h('div.nums', {}, part(Math.floor(min / 60), 'hour'), part(min % 60, 'minute')), h('small', {}, 'to first tee: Sat, January 2, 10:20 AM'));
   }
 
@@ -68,12 +69,15 @@
     <linearGradient id="grn" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fa04c"/><stop offset="1" stop-color="#2f6a37"/></linearGradient></defs>
     <path fill="url(#sky)" d="M0 0h800v260H0z"/><circle cx="250" cy="176" r="30" fill="#fff1c4"/>
     <path fill="#5d7f4d" d="M0 178c90-34 170-22 260-6s190-34 300-22 170 22 240 6v104H0z"/>
-    <g fill="#16402b"><path d="M0 196c60-10 120-4 180 4s90 2 130-2v62H0z"/><path d="M20 200l16-52 16 52zM48 202l13-42 13 42zM78 204l17-60 17 60zM116 204l12-36 12 36zM690 196l17-62 17 62zM722 198l14-46 14 46zM752 198l18-66 18 66zM660 198l12-36 12 36z"/></g>
+    <g fill="#16402b"><path d="M0 196c60-10 120-4 180 4s130 34 210 62H0z"/><path d="M20 200l16-52 16 52zM48 202l13-42 13 42zM78 204l17-60 17 60zM116 204l12-36 12 36zM690 196l17-62 17 62zM722 198l14-46 14 46zM752 198l18-66 18 66zM660 198l12-36 12 36z"/></g>
     <path fill="#245a35" d="M0 214c140-20 250 0 390-6s270-22 410-8v60H0z"/>
     <path fill="url(#grn)" d="M250 260c20-34 130-48 260-46s230 16 290 34v12z"/>
     <path fill="#ecd9a4" d="M330 236c18-10 62-10 74 0s-14 16-38 16-50-8-36-16z"/><path fill="#c9b077" d="M330 236c18-10 62-10 74 0-20-4-54-5-74 0z"/>
     <g transform="translate(42 2)"><ellipse cx="560" cy="229" rx="13" ry="3.5" fill="#123322"/><path stroke="#fff" stroke-width="3.5" d="M560 229V108"/>
     <path fill="#b3202a" d="M562 108c18-8 30 6 50 0v17c-20 6-32-8-50 0z"/><path fill="#1b4690" d="M562 125c18-8 30 6 50 0v17c-20 6-32-8-50 0z"/><circle cx="532" cy="233" r="4.5" fill="#fff"/></g></svg>`;
+  const ICONS = { me: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4.2 3.8-6 7.5-6s6.7 1.8 7.5 6"/>', board: '<path d="M7.500 4h9v5.500a4.500 4.500 0 0 1-9 0zM7.500 6H4c0 3.500 1.500 5 4 5M16.500 6H20c0 3.500-1.500 5-4 5M12 14v4M8 20.500h8"/>',
+    matches: '<path d="M4 7h7M4 12h7M4 17h7M15 7h5M15 12h5M15 17h5"/>', course: '<path d="M8 21V3.500l9 3.700L8 11"/><path d="M4 21h15"/>', score: '<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500"/>', setup: '<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.300"/><circle cx="8.500" cy="17" r="2.300"/>' };
+  const icon = k => svg(`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`);
   const CUP = `<svg class="cup" viewBox="0 0 100 150" aria-hidden="true"><defs><linearGradient id="au" x1="0" x2="1"><stop offset="0" stop-color="#9a6d1c"/><stop offset=".3" stop-color="#fbe9a8"/><stop offset=".55" stop-color="#d9a93c"/><stop offset="1" stop-color="#8a5f17"/></linearGradient></defs>
     <g fill="none" stroke="url(#au)" stroke-width="5"><path d="M26 48C4 44 4 82 33 80"/><path d="M74 48c22-4 22 34-7 32"/></g>
     <g fill="url(#au)"><circle cx="50" cy="9" r="5"/><path d="M47 12h6l2 10H45zM30 36c0-10 10-15 20-15s20 5 20 15zM24 38h52v6H24zM27 46h46c0 30-8 44-19 48v12h-8V94C35 90 27 76 27 46zM40 106h20l4 9H36z"/></g>
@@ -93,7 +97,7 @@
     const next = all.filter(x => !x.s.played).map(x => x.m).sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind)), up = next.filter(m => m.kind === next[0].kind).slice(0, 4);
     return [h('header.hero', {}, svg(COURSE), h('div.title', {}, h('h1', {}, head), h('p', {}, sub))),
       h('div.score', {}, pts('a'), svg(CUP), pts('b')), track,
-      h('p.target', {}, h('b', {}, `${S.fmtPoints(o.target)} points wins the cup`), h('span', {}, `${done} of ${all.length} matches finished`)), countdown(),
+      h('p.target', {}, h('b', {}, `${S.fmtPoints(o.target)} points wins the cup`), h('span', {}, `${done} of ${all.length} matches finished`)), countdown(true),
       live.length > 0 && [h('h2', {}, 'On the course now'), live.map(m => row(m, 'match'))],
       !live.length && up.length > 0 && [h('h2', {}, `Up next: ${up[0].name.toLowerCase()}`), rows(up, 'match')],
       h('a.btn.gold.wide', { href: p ? (cur ? link('score', cur.id) : link('me')) : link('score') }, p ? (cur ? 'Score my match' : 'My matches') : 'Enter scores'),
@@ -107,29 +111,34 @@
     const pick = id => { meId = id; mem.set('me', id); myTeam = cfg.players?.[id]?.team || null; tut = mem.get('tut') || id === '-' ? null : 0; tried = '';
       if (R.view === 'me' || R.view === 'board') go(id === '-' ? 'board' : 'me'); scrollTo(0, 0); draw(true); };
     const col = t => h('div', {}, h('h3', {}, team(t)), ps.filter(p => p.team === t).map(btn)), none = ps.filter(p => !p.team);
-    return [countdown(), h('h1', {}, 'Who are you?'), h('p.lead', {}, 'Tap your name to see your matches and keep score.'), h('div.who', {}, col('a'), col('b')),
+    return [h('header.hero', {}, svg(COURSE), h('div.title', {}, h('p.name', {}, cfg.name || 'Golf weekend'), h('p', {}, 'January 2 and 3, 2027'))), countdown(), h('h1', {}, 'Who are you?'), h('p.lead', {}, 'Tap your name to see your matches and keep score.'), h('div.who', {}, col('a'), col('b')),
       none.length > 0 && [h('h3', { style: 'margin-top:14px' }, 'No team yet'), h('div.who', {}, none.map(btn))],
       h('button.quiet.wide', { id: 'watch', onclick: () => pick('-') }, 'I’m just watching')];
   }
+  // The two sides facing each other, with the state of the match underneath. Red is always on the left.
+  const clock = m => m.kind === 'b' ? 'After the front 9' : `${COURSE_DAY[courseOf(m)]}, ${m.when} AM`;
+  function face(m, text, lead, pid) {
+    const half = t => { const n = side(m, t), p = pid && cfg.players[pid]; return h('div', { class: t }, h('small', {}, team(t)), n.length ? n.map(x => h('b', {}, p && p.team === t && x === p.name ? 'You' : x)) : h('b.none', {}, 'Not set yet')); };
+    return h('div.face', {}, h('div.top', {}, h('b', {}, m.name), h('span', {}, clock(m))), h('div.halves', {}, half('a'), h('i', { 'aria-hidden': 'true' }, 'v'), half('b')), h('div.state', { class: lead || '', 'aria-live': 'polite' }, text));
+  }
+  const stats = (ck, n) => { const c = COURSES[ck]; return h('dl.stats', {}, [['Par', c.par[n - 1]], ['Yards', c.yds[n - 1]], ['Handicap', c.hcp[n - 1]]].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))); };
   const HOW = { f: 'Both partners hit every shot, and you play from the better ball.', b: 'One ball per pair. Partners take turns hitting it.', s: 'You against one opponent, 18 holes.' };
   const fromMe = (s, t) => !s.played ? 'Not started' : s.winner === 'h' ? 'Halved' : s.final ? `${s.winner === t ? 'You won' : 'You lost'} ${s.text}`
     : !s.leader ? s.text : s.leader === t ? `You’re ${s.text}` : `You’re ${s.text.replace('UP', 'DOWN')}`;
   function meView() {
     const p = me(); if (!p) return whoView();
     const t = p.team, foe = t === 'a' ? 'b' : 'a', ms = t ? mine(p) : [], cur = t && current(p), has = k => ms.some(m => m.kind === k);
-    const vs = m => others(m, foe, p.id).join(' & ') || 'opponent not set yet', mate = m => m.per > 1 && (others(m, t, p.id).join(' & ') || 'not set yet');
-    const line = (k, v) => h('div', {}, h('dt', {}, k), h('dd', {}, v));
+    const vs = m => others(m, foe, p.id).join(' & ') || 'opponent not set yet';
     const s = cur && status(cur), nx = cur && S.nextHole(holes(cur), cur.len);
-    return [countdown(), h('h1', {}, `Hi, ${p.name}`), h('p.lead', {}, t ? ['You’re on ', h('b.tag', { class: t }, team(t))] : 'You’re not on a team yet. Check back soon.'),
-      cur && h('div.card.mine', { class: t }, h('h3', {}, s.played ? 'You’re playing now' : 'Your next match'),
-        h('dl', {}, line('Format', cur.name), line('When', `${dayOf(cur)}. ${timeOf(cur)}`), mate(cur) && line('Partner', mate(cur)), line('Against', vs(cur)), s.played > 0 && line('Score', fromMe(s, t))),
-        h('p.soft', { style: 'margin:8px 0 0' }, HOW[cur.kind]),
-        h('a.btn.gold.wide', { id: 'play', href: link('score', cur.id) }, s.played ? `Score hole ${nx + cur.first}` : 'Start scoring')),
+    const plan = ([k, n]) => { const g = ms.filter(m => m.kind === k), day = k === 's' ? 'Sunday' : 'Saturday';
+      return g.length ? g.map(m => { const x = status(m); return h('a.stop', { href: link('score', m.id), id: 'g-' + m.id }, h('span', {}, h('b', {}, m.name), h('small', {}, `v ${vs(m)}`)),
+          h('span.when', { class: x.winner && x.winner !== 'h' ? x.winner : x.leader || '' }, x.played ? h('b', {}, fromMe(x, t).replace('You’re ', '').replace(/ thru.*/, '')) : '', h('small', {}, x.final ? 'Final' : x.played ? `thru ${x.played}` : clock(m)))); })
+        : h('div.stop', {}, h('span', {}, h('b', {}, n.split(',')[0]), h('small', {}, 'Your opponent hasn’t been set yet')), h('span.when', {}, h('small', {}, day))); };
+    return [countdown(true), h('div.hi', {}, h('h1', {}, `Hi, ${p.name}`), t && h('b.tag', { class: t }, team(t))), !t && h('p.lead', {}, 'You’re not on a team yet. Check back soon.'),
+      cur && [face(cur, s.played ? fromMe(s, t) : `Your next match`, s.leader, p.id), h('p.how', {}, HOW[cur.kind]),
+        h('a.btn.gold.wide', { id: 'play', href: link('score', cur.id) }, s.played ? `Score hole ${nx + cur.first}` : 'Start scoring')],
       t && !cur && ms.length > 0 && has('s') && h('div.card', {}, h('b', {}, 'All your matches are finished.')),
-      t && h('h2', {}, 'Your weekend'),
-      t && today().flatMap(d => d.groups).map(([k, n]) => { const g = ms.filter(m => m.kind === k);
-        return g.length ? g.map(m => h('a.card.game', { href: link('score', m.id), id: 'g-' + m.id }, h('b', {}, `${m.name}, ${dayOf(m).split(',')[0]}`), h('span', {}, `v ${vs(m)}`), h('span.soft', {}, `${timeOf(m)}. ${fromMe(status(m), t)}`)))
-          : h('div.card.game', {}, h('b', {}, `${n.split(',')[0]}, ${k === 's' ? 'Sunday' : 'Saturday'}`), h('span.soft', {}, 'Your match hasn’t been set yet. It will show up here.')); }),
+      t && [h('h2', {}, 'Your weekend'), h('div.card.plan', {}, today().flatMap(d => d.groups).map(plan))],
       h('div.row', { style: 'margin-top:14px' }, h('button.quiet', { id: 'how', onclick: () => { tut = 0; tried = ''; scrollTo(0, 0); draw(true); } }, 'How to keep score'),
         h('button.quiet', { id: 'notme', onclick: () => { meId = null; mem.set('me', ''); scrollTo(0, 0); draw(true); } }, `Not ${p.name}?`))];
   }
@@ -168,9 +177,7 @@
       return h('button', { id: 'h' + n, class: [r && !over ? 'r' + r : '', cur === n ? 'cur' : '', store.isPending(m.id, n) ? 'wait' : ''].join(' '), disabled: !tap || over, onclick: () => tap(n),
         'aria-label': `Hole ${n}: ${over ? 'not needed' : r ? word(r, m) : 'no score'}` }, h('small', {}, n), over ? '–' : r === 'h' ? '½' : r === 'a' || r === 'b' ? (r === 'a' ? '◀' : '▶') : '·'); }));
   }
-  const header = (m, s) => [h('p.lead', { style: 'margin:0 0 4px' }, `${m.name}, ${m.kind === 's' || m.kind === 'f' ? m.when + ' AM' : m.when}`),
-    h('div.card', {}, h('div.vs', {}, h('span.a', {}, sideText(m, 'a')), h('span.soft', {}, 'vs'), h('span.b', {}, sideText(m, 'b'))),
-      h('div.big.cond', { class: s.leader || '', 'aria-live': 'polite' }, s.final && s.winner !== 'h' ? `${team(s.winner)}: won ${s.text}` : s.leader ? `${team(s.leader)}: ${s.text}` : s.text))];
+  const header = (m, s, pid) => face(m, s.final && s.winner !== 'h' ? `${team(s.winner)} won ${s.text}` : s.leader ? `${team(s.leader)} ${s.text}` : s.text, s.leader, pid);
   function matchView(id) {
     const m = MATCHES.find(x => x.id === id); if (!m) return matches(); const s = status(m);
     return [h('a.btn.quiet', { href: link('matches'), style: 'background:none;padding-left:0' }, '‹ All matches'), header(m, s), h('div.card', {}, strip(m, s), h('p.soft', { style: 'margin:4px 0 0' }, `◀ ${team('a')} won the hole, ▶ ${team('b')} won it, ½ halved`)),
@@ -183,8 +190,8 @@
     const save = r => { if (Date.now() < lock) return; lock = Date.now() + 600; store.score(m.id, cur, r); last = { id, n: cur, r }; sel = null; draw(); };
     const p = me(), own = p && inMatch(m, p.id), then = own && s.final && current(p);
     const names = t => { const n = own && p.team === t ? ['You', ...others(m, t, p.id)].join(' & ') : side(m, t).join(' & '); return n && h('small', {}, n); };
-    return [h('a.btn', { href: link(own ? 'me' : p ? 'matches' : 'score'), style: 'background:none;padding-left:0' }, own ? '‹ My matches' : p ? '‹ All matches' : '‹ Pick another match'), header(m, s),
-      h('div.card', {}, cur ? [h('p.hole.cond', {}, `Hole ${cur}: who won it?`), h('p.about', {}, facts(courseOf(m), cur), ' ', h('a', { id: 'hmap', href: link('course', `${courseOf(m)}-${cur}`) }, 'See map')), geoBox(courseOf(m), cur),
+    return [h('a.btn', { href: link(own ? 'me' : p ? 'matches' : 'score'), style: 'background:none;padding-left:0' }, own ? '‹ My matches' : p ? '‹ All matches' : '‹ Pick another match'), header(m, s, own && p.id),
+      h('div.card', {}, cur ? [h('div.holebar', {}, h('h2', {}, `Hole ${cur}`), stats(courseOf(m), cur), h('a', { id: 'hmap', href: link('course', `${courseOf(m)}-${cur}`), 'aria-label': `Map of hole ${cur}` }, icon('course'), 'Map')), geoBox(courseOf(m), cur), h('p.hole.cond', {}, 'Who won the hole?'),
         h('div.pick', {}, h('button.ta', { id: 'pa', class: val === 'a' ? 'on' : '', 'aria-pressed': val === 'a', onclick: () => save('a') }, team('a'), names('a')),
           h('button.half', { id: 'ph', class: val === 'h' ? 'on' : '', 'aria-pressed': val === 'h', onclick: () => save('h') }, 'Halved'),
           h('button.tb', { id: 'pb', class: val === 'b' ? 'on' : '', 'aria-pressed': val === 'b', onclick: () => save('b') }, team('b'), names('b'))),
@@ -222,7 +229,7 @@
     return d > 800 ? ['You’re not on this hole right now.'] : [h('b', {}, Math.round(d)), ' yards to the middle of the green', h('small', {}, `GPS is within about ${Math.max(acc, 3)} yards`)];
   }
   const geoBox = (ck, n) => h('div.geo', { id: 'geo', 'data-c': ck, 'data-n': n }, geo.on ? h('p', {}, geoText(ck, n)) : '',
-    h('button', { id: 'geob', class: geo.on ? 'quiet' : '', onclick: () => { geo.on = !geo.on; geo.err = ''; geo.pos = null; stopGeo(); draw(true); } }, geo.on ? 'Turn off distance' : 'Show my distance to the green'));
+    h('button', { id: 'geob', class: 'quiet', onclick: () => { geo.on = !geo.on; geo.err = ''; geo.pos = null; stopGeo(); draw(true); } }, geo.on ? 'Turn off distance' : 'Show my distance to the green'));
   function paintGeo() {
     const b = $('#geo'); if (!b) return; b.querySelector('p')?.replaceChildren(...geoText(b.dataset.c, +b.dataset.n));
     const you = $('#you'); if (!you) return; const ok = geo.on && geo.pos && !geo.err && Date.now() - geo.pos.at < 60000 && geo.pos.coords.accuracy < 55; you.style.display = ok ? '' : 'none';
@@ -246,16 +253,15 @@
       ${c.lines.map((L, i) => { const p = [0, 1].map(k => L[0][k] + (L[1][k] - L[0][k]) * (L.length > 2 ? .45 : .3)), r = W / 44; return `<g data-n="${i + 1}"><circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="#fff" stroke="#14271d" stroke-width="${r / 8}"/><text class="num" x="${p[0]}" y="${p[1] + r * .42}" font-size="${r * 1.25}">${i + 1}</text></g>`; }).join('')}</svg>`);
     e.addEventListener('click', ev => { const g = ev.target.closest('[data-n]'); if (g) go('course', `${ck}-${g.dataset.n}`); }); return e;
   }
-  const facts = (ck, n) => { const c = COURSES[ck]; return `Par ${c.par[n - 1]}, ${c.yds[n - 1]} yards, handicap ${c.hcp[n - 1]}`; };
   const credit = () => h('p.lead.credit', {}, 'Maps are a guide: distances to the green are approximate. Shapes © ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, 'OpenStreetMap contributors'), '. Yardages from the club’s July 2026 card.');
   function courseView(id) {
     const [k, num] = (id || '').split('-'), ck = Object.hasOwn(COURSES, k) ? k : today()[0].d === 2 ? 'willow' : 'oak', c = COURSES[ck], n = +num;
     if (n >= 1 && n <= 18) return [h('a.btn', { href: backTo ? link('score', backTo) : link('course', ck), style: 'background:none;padding-left:0' }, backTo ? '‹ Back to scoring' : `‹ ${c.name}`),
-      h('h1', { style: 'margin-bottom:6px' }, `${c.name}, hole ${n}`), h('p.lead', { style: 'margin:0 0 10px' }, facts(ck, n)), geoBox(ck, n), holeMap(ck, n),
+      h('h1', { style: 'margin-bottom:6px' }, `${c.name}, hole ${n}`), stats(ck, n), geoBox(ck, n), holeMap(ck, n),
       h('div.row', { style: 'margin:10px 0' }, h('a.btn.gold', { id: 'hprev', href: link('course', `${ck}-${n === 1 ? 18 : n - 1}`) }, `‹ Hole ${n === 1 ? 18 : n - 1}`), h('a.btn.gold', { id: 'hnext', href: link('course', `${ck}-${n === 18 ? 1 : n + 1}`) }, `Hole ${n === 18 ? 1 : n + 1} ›`)), credit()];
     const sum = (a, f, t) => a.slice(f, t).reduce((x, y) => x + y, 0);
     const nine = (f, title) => h('div.card', {}, h('h3', {}, title), h('table.holes', {}, h('thead', {}, h('tr', {}, ['Hole', 'Par', 'White', 'Handicap', ''].map(x => h('th', {}, x)))),
-      h('tbody', {}, c.par.slice(f, f + 9).map((p, i) => { const q = f + i + 1; return h('tr', { onclick: () => go('course', `${ck}-${q}`) }, h('th', { scope: 'row' }, q), h('td', {}, p), h('td', {}, c.yds[q - 1]), h('td', {}, c.hcp[q - 1]), h('td', {}, h('a', { href: link('course', `${ck}-${q}`), 'aria-label': `Map of hole ${q}` }, 'Map ›'))); }),
+      h('tbody', {}, c.par.slice(f, f + 9).map((p, i) => { const q = f + i + 1; return h('tr', { onclick: () => go('course', `${ck}-${q}`) }, h('th', { scope: 'row' }, q), h('td', {}, p), h('td', {}, c.yds[q - 1]), h('td', {}, c.hcp[q - 1]), h('td', {}, h('a', { href: link('course', `${ck}-${q}`), 'aria-label': `Map of hole ${q}` }, '›'))); }),
         h('tr.sum', {}, h('th', { scope: 'row' }, f ? 'In' : 'Out'), h('td', {}, sum(c.par, f, f + 9)), h('td', {}, sum(c.yds, f, f + 9)), h('td', {}, ''), h('td', {}, '')))));
     return [h('h1', {}, 'Courses'), h('div.row.courses', {}, Object.keys(COURSES).map(x => h('a.btn', { id: 'c-' + x, class: x === ck ? 'gold' : 'other', href: link('course', x), 'aria-current': x === ck ? 'true' : null }, `${COURSES[x].name}, ${COURSE_DAY[x]}`))),
       h('p.lead', { style: 'margin:12px 0' }, `White tees: par ${sum(c.par, 0, 18)}, ${sum(c.yds, 0, 18).toLocaleString('en-US')} yards, rating ${c.rating}, slope ${c.slope}. Tap a hole for its map.`),
@@ -424,7 +430,8 @@
     cfg = store.config(); fit(); document.title = cfg.name ? `${cfg.name} leaderboard` : 'Golf weekend leaderboard'; const ns = notices(), key = ns.map(n => n.textContent).join('|');
     if (key !== noteKey) { noteKey = key; $('#notices').replaceChildren(...ns); }
     const v = R.view, p = me(), playing = v === 'score' && p && MATCHES.some(m => m.id === R.id && inMatch(m, p.id)), tab = playing || (p && v === 'score' && !R.id) ? 'me' : v === 'match' || (p && v === 'score') ? 'matches' : v;
-    $('#tabs').replaceChildren(...[...(p ? [['me', 'My match']] : []), ['board', 'Leaderboard'], ['matches', 'Matches'], ['course', 'Courses'], ...(p ? [] : [['score', 'Enter scores']]), ...(mem.get('setup') ? [['setup', 'Setup']] : [])].map(([k, n]) => h('a', { href: link(k), 'aria-current': k === tab ? 'page' : null }, n)));
+    $('#tabs').replaceChildren(...[...(p ? [['me', 'My match']] : []), ['board', 'Leaderboard'], ['matches', 'Matches'], ['course', 'Courses'], ...(p ? [] : [['score', 'Score']]), ...(mem.get('setup') ? [['setup', 'Setup']] : [])].map(([k, n]) => h('a', { href: link(k), 'aria-current': k === tab ? 'page' : null }, icon(k), n)));
+    $('#tabs').hidden = !p && meId !== '-' && v !== 'setup' && v !== 'course';      // nothing to open until a name is picked
     // Don't redraw setup under someone who is typing or dragging.
     const f = document.activeElement; if (v === 'setup' && !force && (drag || (f && /INPUT|TEXTAREA|SELECT/.test(f.tagName) && $('#view').contains(f)))) return;
     let kids;
