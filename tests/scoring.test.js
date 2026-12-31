@@ -41,6 +41,11 @@ eq('8 to 8 is a tie', S.overall([...all(8, 'a'), ...all(8, 'b')]).outcome, 'tie'
 eq('8.5 wins', S.overall([...all(8, 'a'), ...all(1, 'h'), ...Array(7).fill({ final: false })]).outcome, 'a');
 eq('8 is not enough', S.overall([...all(8, 'a'), ...Array(8).fill({ final: false })]).outcome, null);
 eq('16 halves tie', S.overall(all(16, 'h')).outcome, 'tie');
+const sides = (a, b) => [...Array(a).fill('a'), ...Array(b).fill('b'), ''];
+eq('match count', [[6, 6], [8, 8], [0, 0], [5, 6], [9, 7]].map(x => S.shape(sides(...x))), [{ pairs: 3, singles: 6 }, { pairs: 4, singles: 8 }, { pairs: 4, singles: 8 }, { pairs: 3, singles: 6 }, { pairs: 4, singles: 8 }]);
+eq('6 a side: 6.5 wins', S.overall([...all(6, 'a'), ...all(1, 'h'), ...Array(5).fill({ final: false })]).outcome, 'a');
+eq('6 a side: 6 is not enough', S.overall([...all(6, 'a'), ...Array(6).fill({ final: false })]).outcome, null);
+eq('6 to 6 is a tie', S.overall([...all(6, 'a'), ...all(6, 'b')]).outcome, 'tie');
 eq('fmt', [0, 0.5, 1, 8.5].map(S.fmtPoints), ['0', '½', '1', '8½']);
 
 eq('handicap parse', ['12', '12.4', '+2', '0', '', 'abc', '99', ' 7 '].map(S.parseHcp), [12, 12.4, -2, 0, null, undefined, undefined, 7]);

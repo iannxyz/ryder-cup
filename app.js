@@ -11,12 +11,19 @@
     { d: 1, title: 'Saturday, Oak Glen', groups: [['f', 'Scramble, front 9'], ['b', 'Alternate shot, back 9']] },
     { d: 2, title: 'Sunday, Willow Glen', groups: [['s', 'Singles, 18 holes']] }];
   const T1 = ['10:20', '10:30', '10:40', '10:50'], T2 = ['9:15', '9:25', '9:35', '9:45'];
-  const MATCHES = [];
-  for (const k of 'fb') for (let i = 1; i <= 4; i++) MATCHES.push({ id: k + i, kind: k, len: 9, first: k === 'f' ? 1 : 10, slot: `pairs/g${i}`, per: 2, when: k === 'f' ? T1[i - 1] : 'after the front 9', name: k === 'f' ? 'Scramble' : 'Alternate shot' });
-  for (let i = 1; i <= 8; i++) MATCHES.push({ id: 's' + i, kind: 's', len: 18, first: 1, slot: `singles/s${i}`, per: 1, when: T2[(i - 1) >> 1], name: 'Singles' });
-  const SLOTS = [];
-  for (let i = 1; i <= 4; i++) SLOTS.push({ path: `pairs/g${i}`, label: `Group ${i}, ${T1[i - 1]} AM`, keys: ['a1', 'b1', 'a2', 'b2'] });
-  for (let i = 1; i <= 8; i++) SLOTS.push({ path: `singles/s${i}`, label: `Singles ${i}, ${T2[(i - 1) >> 1]} AM`, keys: ['a1', 'b1'] });
+  const ALL_MATCHES = [], ALL_SLOTS = [];      // room for 8 a side; fit() picks the ones in play
+  for (const k of 'fb') for (let i = 1; i <= 4; i++) ALL_MATCHES.push({ id: k + i, kind: k, len: 9, first: k === 'f' ? 1 : 10, slot: `pairs/g${i}`, per: 2, when: k === 'f' ? T1[i - 1] : 'after the front 9', name: k === 'f' ? 'Scramble' : 'Alternate shot' });
+  for (let i = 1; i <= 8; i++) ALL_MATCHES.push({ id: 's' + i, kind: 's', len: 18, first: 1, slot: `singles/s${i}`, per: 1, when: T2[(i - 1) >> 1], name: 'Singles' });
+  for (let i = 1; i <= 4; i++) ALL_SLOTS.push({ path: `pairs/g${i}`, label: `Group ${i}, ${T1[i - 1]} AM`, keys: ['a1', 'b1', 'a2', 'b2'] });
+  for (let i = 1; i <= 8; i++) ALL_SLOTS.push({ path: `singles/s${i}`, label: `Singles ${i}, ${T2[(i - 1) >> 1]} AM`, keys: ['a1', 'b1'] });
+
+  // The bigger team decides how many matches there are: 6 a side is 3 + 3 + 6 = 12. A match that has scores is never hidden.
+  let MATCHES = ALL_MATCHES, SLOTS = ALL_SLOTS;
+  function fit() {
+    const n = S.shape(Object.values(cfg.players || {}).map(p => p.team)), scored = m => holes(m).some(Boolean);
+    MATCHES = ALL_MATCHES.filter(m => +m.id.slice(1) <= (m.kind === 's' ? n.singles : n.pairs) || scored(m));
+    SLOTS = ALL_SLOTS.filter(s => MATCHES.some(m => m.slot === s.path));
+  }
 
   // ---- which event: the private key sits after the # so it is never sent to the web host
   const parse = () => { const [key, view = 'board', id] = location.hash.slice(1).split('/'); return { key, view, id }; };
@@ -55,17 +62,17 @@
   // ---- views
   function board() {
     const all = MATCHES.map(m => ({ m, s: status(m) })), o = S.overall(all.map(x => x.s)), playing = all.filter(x => x.s.played && !x.s.final).length, done = all.filter(x => x.s.final).length;
-    const head = o.outcome === 'tie' ? 'All tied, 8 to 8' : o.outcome ? `${team(o.outcome)} wins the cup` : cfg.name || `${team('a')} v ${team('b')}`;
+    const head = o.outcome === 'tie' ? `All tied, ${S.fmtPoints(o.a)} to ${S.fmtPoints(o.b)}` : o.outcome ? `${team(o.outcome)} wins the cup` : cfg.name || `${team('a')} v ${team('b')}`;
     const sub = o.outcome && cfg.name ? cfg.name : 'January 2 and 3, 2027';
     const pts = t => h('div.panel', { class: t }, h('h2', {}, team(t)), h('div.pts', {}, S.fmtPoints(o[t])));
     const fill = (v, i) => Math.max(0, Math.min(1, v - i)) * 100;
-    const track = h('div.track', { 'aria-hidden': 'true' }, Array.from({ length: 16 }, (_, i) => h('i', {}, h('b.fa', { style: `width:${fill(o.a, i)}%` }), h('b.fb', { style: `width:${fill(o.b, 15 - i)}%` }))));
+    const track = h('div.track', { 'aria-hidden': 'true' }, Array.from({ length: all.length }, (_, i) => h('i', {}, h('b.fa', { style: `width:${fill(o.a, i)}%` }), h('b.fb', { style: `width:${fill(o.b, all.length - 1 - i)}%` }))));
     const kinds = [['f', 'Scramble'], ['b', 'Alternate shot'], ['s', 'Singles']];
     const live = all.filter(x => x.s.played && !x.s.final).map(x => x.m), order = today()[0].d === 2 ? 'sfb' : 'fbs';
     const next = all.filter(x => !x.s.played).map(x => x.m).sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind)), up = next.filter(m => m.kind === next[0].kind).slice(0, 4);
     return [h('header.hero', {}, svg(COURSE), h('div.title', {}, h('h1', {}, head), h('p', {}, sub))),
       h('div.score', {}, pts('a'), svg(CUP), pts('b')), track,
-      h('p.target', {}, h('b', {}, `${S.fmtPoints(o.target)} points wins the cup`), h('span', {}, `${done} of 16 matches finished`)),
+      h('p.target', {}, h('b', {}, `${S.fmtPoints(o.target)} points wins the cup`), h('span', {}, `${done} of ${all.length} matches finished`)),
       live.length > 0 && [h('h2', {}, 'On the course now'), live.map(m => row(m, 'match'))],
       !live.length && up.length > 0 && [h('h2', {}, `Up next: ${up[0].name.toLowerCase()}`), up.map(m => row(m, 'match'))],
       h('a.btn.gold.wide', { href: link('score') }, 'Enter scores'),
@@ -120,7 +127,7 @@
   }
 
   // ---- setup
-  const emptied = pid => { const c = {}; for (const s of SLOTS) for (const k of s.keys) if (slotVal(s.path, k) === pid) c[`${s.path}/${k}`] = ''; return c; };
+  const emptied = pid => { const c = {}; for (const s of ALL_SLOTS) for (const k of s.keys) if (slotVal(s.path, k) === pid) c[`${s.path}/${k}`] = ''; return c; };
   const move = (pid, t) => { if ((cfg.players[pid].team || '') !== t) store.setup({ [`players/${pid}/team`]: t, ...emptied(pid) }); };
   const wins = r => r.filter(Boolean).length;
   function chip(p) {
@@ -160,7 +167,7 @@
   }
   function choose(path, k, pid) {
     const kind = path.split('/')[0], was = slotVal(path, k), c = {};
-    if (pid) for (const s of SLOTS) if (s.path.startsWith(kind)) for (const q of s.keys) if (slotVal(s.path, q) === pid) c[`${s.path}/${q}`] = was;   // already placed: swap
+    if (pid) for (const s of ALL_SLOTS) if (s.path.startsWith(kind)) for (const q of s.keys) if (slotVal(s.path, q) === pid) c[`${s.path}/${q}`] = was;   // already placed: swap
     c[`${path}/${k}`] = pid; store.setup(c);
   }
   // ---- saved setups: who is on which team, and who plays who
@@ -195,7 +202,7 @@
   let sure = '', saveName = '';
   let addText = '', addMsg = '', wipe = false, showLink = false;
   function setup() {
-    const ps = players().sort((x, y) => (x.hcp ?? 99) - (y.hcp ?? 99) || x.o - y.o), pool = ps.filter(p => !p.team), started = Object.keys(store.remote?.scores || {}).some(m => MATCHES.some(x => x.id === m && wins(holes(x))));
+    const ps = players().sort((x, y) => (x.hcp ?? 99) - (y.hcp ?? 99) || x.o - y.o), pool = ps.filter(p => !p.team), started = Object.keys(store.remote?.scores || {}).some(m => ALL_MATCHES.some(x => x.id === m && wins(holes(x))));
     const zone = (t, title, list) => h('section.zone', { 'data-zone': t, class: t ? '' : 'pool' }, h('h3', { class: t }, title, h('span.soft', {}, ` ${list.length}`)), !t && list.length > 1 && h('p.soft', { style: 'margin:0 0 8px' }, 'Lowest handicap first, reading left to right.'), h('div.chips', {}, list.map(chip)), !list.length && h('p.soft', {}, t ? 'Drag names here' : 'Everyone is on a team.'));
     const slotSel = (s, k) => { const v = slotVal(s.path, k), t = k[0];
       return h('select', { id: `${s.path}/${k}`.replace(/\//g, '-'), 'aria-label': `${s.label}, ${team(t)}`, class: t, onchange: e => choose(s.path, k, e.target.value) }, h('option', { value: '' }, 'Pick a player'),
@@ -217,13 +224,13 @@
         h('div.row', { style: 'margin-top:8px' }, h('button', { id: 'addb', onclick: add }, 'Add players'), ph.length > 0 && h('button.quiet', { id: 'rmph', onclick: () => store.setup(Object.assign({}, ...ph.map(p => ({ [`players/${p.id}`]: null, ...emptied(p.id) })))) }, `Remove ${ph.length} placeholder${ph.length > 1 ? 's' : ''}`)), addMsg && h('p.soft', { role: 'status' }, addMsg)),
       h('h2', {}, 'Who plays who'), h('p.lead', {}, missing ? `${missing} spots still empty. ` : 'Every spot is filled. ', 'The same pairs play the scramble and the alternate shot.'),
       missing > 0 && h('button.gold', { id: 'fill', style: 'width:100%;margin-bottom:10px', onclick: fillSlots }, 'Fill empty spots, lowest handicaps together'),
-      SLOTS.map((s, i) => [i === 0 && h('h3', {}, 'Saturday pairs'), i === 4 && h('h3', { style: 'margin-top:18px' }, 'Sunday singles'), h('div.card', {}, h('b', {}, s.label), h('div.slots', {}, s.keys.map(k => slotSel(s, k))))]),
+      SLOTS.map((s, i) => [i === 0 && h('h3', {}, 'Saturday pairs'), s.path === 'singles/s1' && h('h3', { style: 'margin-top:18px' }, 'Sunday singles'), h('div.card', {}, h('b', {}, s.label), h('div.slots', {}, s.keys.map(k => slotSel(s, k))))]),
       h('h2', {}, 'Link for players'), h('div.card', {}, h('p', { style: 'margin:0 0 8px;overflow-wrap:anywhere' }, url),
         h('button', { id: 'copy', onclick: e => { const b = e.target; navigator.clipboard?.writeText(url).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Press and hold the link to copy'; }); } }, 'Copy link'),
         h('p.soft', { style: 'margin:8px 0 0' }, 'Anyone with this link can see and enter scores. It leaves out this Setup page, but it isn’t a lock, so only share it with the group.')),
       h('h2', {}, 'Start over'), h('div.card', {}, h('p', { style: 'margin:0 0 8px' }, 'Clears every score, for everyone. Use it after trying things out, before the first round.'),
         !wipe ? h('button.quiet.a', { id: 'wipe', onclick: () => { wipe = true; draw(true); } }, 'Clear all scores') : h('div.row', {},
-          h('button.ta', { id: 'wipe2', onclick: () => { for (const m of MATCHES) for (let n = m.first; n < m.first + m.len; n++) if (store.hole(m.id, n)) store.score(m.id, n, 'x'); wipe = false; draw(true); } }, `Yes, clear ${MATCHES.reduce((n, m) => n + wins(holes(m)), 0)} holes`),
+          h('button.ta', { id: 'wipe2', onclick: () => { for (const m of ALL_MATCHES) for (let n = m.first; n < m.first + m.len; n++) if (store.hole(m.id, n)) store.score(m.id, n, 'x'); wipe = false; draw(true); } }, `Yes, clear ${MATCHES.reduce((n, m) => n + wins(holes(m)), 0)} holes`),
           h('button.quiet', { id: 'wipe0', onclick: () => { wipe = false; draw(true); } }, 'Keep them')))];
   }
 
@@ -277,7 +284,7 @@
     if (!store) return;
     if (!force && Date.now() - down < 4000) { owed = true; return; }
     owed = false;
-    cfg = store.config(); document.title = cfg.name ? `${cfg.name} leaderboard` : 'Golf weekend leaderboard'; const ns = notices(), key = ns.map(n => n.textContent).join('|');
+    cfg = store.config(); fit(); document.title = cfg.name ? `${cfg.name} leaderboard` : 'Golf weekend leaderboard'; const ns = notices(), key = ns.map(n => n.textContent).join('|');
     if (key !== noteKey) { noteKey = key; $('#notices').replaceChildren(...ns); }
     const v = R.view, tab = v === 'match' ? 'matches' : v;
     $('#tabs').replaceChildren(...[['board', 'Leaderboard'], ['matches', 'Matches'], ['score', 'Enter scores'], ...(mem.get('setup') ? [['setup', 'Setup']] : [])].map(([k, n]) => h('a', { href: link(k), 'aria-current': k === tab ? 'page' : null }, n)));

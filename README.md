@@ -1,6 +1,6 @@
 # Golf weekend leaderboard
 
-Live match play board for 2 teams of 8. Sat Jan 2, 2027 (Oak Glen: scramble front 9, alternate shot back 9) and Sun Jan 3 (Willow Glen: singles).
+Live match play board for 2 teams of up to 8. Sat Jan 2, 2027 (Oak Glen: scramble front 9, alternate shot back 9) and Sun Jan 3 (Willow Glen: singles).
 
 ## How it works
 - `scoring.js` match play rules, points, handicap comparison. `tests/run.sh` tests it (no installs needed on a Mac).
@@ -13,7 +13,7 @@ Links: `…/#KEY` for players, `…/#KEY/setup` for the organizer. Local: `http:
 
 ## Choices made
 - Players tap who won each hole. Handicaps only compare the teams; they never change a score.
-- 1 point per match, half for a halve. 16 in total, 8½ wins, 8 to 8 is a tie.
+- 1 point per match, half for a halve. The number of matches follows the bigger team: 6 a side is 12 points and 6½ wins; 8 a side is 16 and 8½.
 - A skipped hole blocks a final result until it is filled in.
 - The Setup page is hidden from the players' link but not locked. Anyone with the link can write scores.
 

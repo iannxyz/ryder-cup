@@ -39,6 +39,11 @@
     const p = teamPoints(list), half = list.length / 2, done = list.every(s => s.final);
     return { ...p, target: half + .5, outcome: p.a > half ? 'a' : p.b > half ? 'b' : done ? 'tie' : null };
   }
+  // How many matches a list of team letters needs: the bigger team sets it, up to 8 a side. Nobody picked yet: 8.
+  function shape(teams) {
+    const n = Math.min(8, Math.max(...['a', 'b'].map(t => teams.filter(x => x === t).length))) || 8;
+    return { pairs: Math.ceil(n / 2), singles: n };
+  }
   const fmtPoints = n => { const w = Math.floor(n); return n % 1 ? (w || '') + '½' : String(w); };
 
   // Handicaps: "+2" is better than scratch, so it is stored as -2. '' = blank (null); undefined = not valid.
@@ -65,5 +70,5 @@
     const gap = ok ? Math.round(Math.abs(a.avg - b.avg) * 10) / 10 : null;
     return { a, b, stronger: gap ? (a.avg < b.avg ? 'a' : 'b') : null, gap };
   }
-  globalThis.Scoring = { matchStatus, nextHole, teamPoints, overall, fmtPoints, parseHcp, fmtHcp, parsePlayers, balance };
+  globalThis.Scoring = { matchStatus, nextHole, teamPoints, overall, shape, fmtPoints, parseHcp, fmtHcp, parsePlayers, balance };
 })();
