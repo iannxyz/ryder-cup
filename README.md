@@ -6,6 +6,7 @@ Live match play board for 2 teams of up to 8. Sat Jan 2, 2027 (Oak Glen: scrambl
 - `scoring.js` match play rules, points, handicap comparison. `tests/run.sh` tests it (no installs needed on a Mac).
 - `store.js` live scores, unsent-score queue, "two different scores" check. Speaks Firebase Realtime Database's REST interface.
 - `app.js`, `style.css`, `index.html` the screens. `sw.js` lets the page open with no signal.
+- `courses.js` white-tee cards and hole shapes (OpenStreetMap, credit required), made by `dev/make_courses.py`.
 - `database.rules.json` access rules for Firebase.
 - `dev/server.py` stand-in for Firebase on this Mac. `dev/data.json` holds its data, including the real names: never publish it (it is in `.gitignore`).
 

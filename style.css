@@ -96,3 +96,9 @@ h2 { text-wrap:balance; }
 .game { display:grid; gap:2px; color:var(--ink); text-decoration:none; overflow-wrap:anywhere; }
 .count { text-align:center; border:1px solid var(--gold); border-radius:8px; background:#0b2419; padding:10px 12px 12px; margin:0 0 18px; } .target + .count { margin:18px 0 0; }
 .count .nums { display:flex; justify-content:center; gap:18px; font:600 20px/1.1 var(--board); } .count b { font-size:46px; color:var(--gold); font-variant-numeric:tabular-nums; } .count small { font-size:14px; color:#d7dccb; }
+
+/* ---- courses */
+.map { display:block; width:100%; height:min(64vh,600px); background:#3d7a3c; border-radius:8px; } .map text { fill:#fff; font-family:var(--board); font-weight:700; paint-order:stroke; stroke:#14271d; stroke-width:.22em; stroke-linejoin:round; }
+.map.whole { height:auto; margin-bottom:12px; } .map .num { fill:#14271d; stroke:none; text-anchor:middle; } .map [data-n] { cursor:pointer; }
+.credit { margin:10px 0; font-size:14px; } .lead a { color:var(--gold); } .about { text-align:center; margin:4px 0 0; } .about a { color:var(--b); font-weight:700; display:inline-block; padding:8px 4px; }
+.courses .other { border-color:#ffffff60; background:none; } .holes tbody tr { cursor:pointer; } .holes tbody tr > * { padding-block:11px; } .holes tbody th { font-weight:700; } .holes td a { color:var(--b); font-size:16px; text-decoration:none; white-space:nowrap; } .holes .sum { cursor:default; }

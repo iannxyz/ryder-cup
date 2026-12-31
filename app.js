@@ -184,7 +184,7 @@
     const p = me(), own = p && inMatch(m, p.id), then = own && s.final && current(p);
     const names = t => { const n = own && p.team === t ? ['You', ...others(m, t, p.id)].join(' & ') : side(m, t).join(' & '); return n && h('small', {}, n); };
     return [h('a.btn', { href: link(own ? 'me' : p ? 'matches' : 'score'), style: 'background:none;padding-left:0' }, own ? '‹ My matches' : p ? '‹ All matches' : '‹ Pick another match'), header(m, s),
-      h('div.card', {}, cur ? [h('p.hole.cond', {}, `Hole ${cur}: who won it?`),
+      h('div.card', {}, cur ? [h('p.hole.cond', {}, `Hole ${cur}: who won it?`), h('p.about', {}, facts(courseOf(m), cur), ' ', h('a', { id: 'hmap', href: link('course', `${courseOf(m)}-${cur}`) }, 'See map')),
         h('div.pick', {}, h('button.ta', { id: 'pa', class: val === 'a' ? 'on' : '', 'aria-pressed': val === 'a', onclick: () => save('a') }, team('a'), names('a')),
           h('button.half', { id: 'ph', class: val === 'h' ? 'on' : '', 'aria-pressed': val === 'h', onclick: () => save('h') }, 'Halved'),
           h('button.tb', { id: 'pb', class: val === 'b' ? 'on' : '', 'aria-pressed': val === 'b', onclick: () => save('b') }, team('b'), names('b'))),
@@ -192,6 +192,46 @@
         : [h('p.hole.cond', {}, 'Match finished'), then && h('a.btn.gold.wide', { id: 'then', href: link('score', then.id) }, `Next: ${then.name.toLowerCase()}`)],
         last?.id === id && !sel && h('p', { style: 'text-align:center;margin:8px 0 0' }, `Hole ${last.n}: ${word(last.r, m)}${store.isPending(m.id, last.n) ? ' (saved on this phone, sending…)' : ', saved'}`),
         h('p.soft', { style: 'margin:14px 0 0' }, 'Made a mistake? Tap the hole to fix it.'), strip(m, s, cur, n => { sel = { id, n }; draw(); }))];
+  }
+
+  // ---- the courses: white-tee card, and maps drawn from OpenStreetMap shapes
+  const COURSE_DAY = { oak: 'Saturday', willow: 'Sunday' }, courseOf = m => m.kind === 's' ? 'willow' : 'oak';
+  const FILL = { f: '#6fae4e', g: '#b9e58a', b: '#f0dca6', t: '#9ccc78', w: '#4f9fd0' };
+  let backTo = null;
+  const shapes = own => SHAPES.map(([t, hole, d]) => `<path fill="${FILL[t]}" fill-rule="evenodd"${t === 'w' || hole.split(' ').some(own) ? '' : ' opacity=".28"'} d="${d}"/>`).join('');
+  function holeMap(ck, n) {
+    const c = COURSES[ck], L = c.lines[n - 1], a = L[0], z = L.at(-1), turn = -Math.PI / 2 - Math.atan2(z[1] - a[1], z[0] - a[0]), cos = Math.cos(turn), sin = Math.sin(turn);
+    const P = L.map(([x, y]) => [x * cos - y * sin, x * sin + y * cos]), xs = P.map(q => q[0]), ys = P.map(q => q[1]);
+    // The spot a given number of yards short of the green, along the line of play.
+    const at = d => { for (let i = P.length - 1; i > 0; i--) { const [p, q] = [P[i], P[i - 1]], s = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d <= s || i === 1) { const f = Math.min(1, d / s); return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]; } d -= s; } };
+    const top = Math.min(...ys) - 38, H = Math.max(...ys) - top + 26, W = Math.max(Math.max(...xs) - Math.min(...xs) + 110, H * .62), left = (Math.max(...xs) + Math.min(...xs) - W) / 2, u = H / 100, tee = at(c.yds[n - 1]);
+    const mark = d => { const [x, y] = at(d); return `<circle cx="${x}" cy="${y}" r="${u}" fill="#fff"/><text x="${x + u * 2.2}" y="${y + u * 1.3}" font-size="${u * 3.8}">${d}</text>`; };
+    return svg(`<svg class="map" viewBox="${left} ${top} ${W} ${H}" role="img" aria-label="Map of hole ${n}, tee at the bottom, green at the top"><g transform="rotate(${turn * 180 / Math.PI})">${shapes(k => k === `${ck}-${n}`)}</g>
+      <polyline points="${P.map(q => q.join()).join(' ')}" fill="none" stroke="#fff" stroke-width="${u * .45}" stroke-dasharray="${u * 1.6} ${u * 1.4}"/>${[100, 150, 200].filter(d => d < c.yds[n - 1] - 60).map(mark).join('')}
+      <circle cx="${tee[0]}" cy="${tee[1]}" r="${u * 1.5}" fill="#fff" stroke="#14271d" stroke-width="${u * .5}"/><text x="${tee[0] + u * 2.8}" y="${tee[1] + u * 1.3}" font-size="${u * 3.8}">White</text>
+      <path d="M${P.at(-1)[0]} ${P.at(-1)[1]}v${-u * 6}l${u * 3.4} ${u * 1.4}l${-u * 3.4} ${u * 1.4}" fill="#b3202a" stroke="#14271d" stroke-width="${u * .4}"/></svg>`);
+  }
+  function courseMap(ck) {
+    const c = COURSES[ck], all = c.lines.flat(), x0 = Math.min(...all.map(p => p[0])) - 60, y0 = Math.min(...all.map(p => p[1])) - 60, W = Math.max(...all.map(p => p[0])) + 60 - x0, H = Math.max(...all.map(p => p[1])) + 60 - y0;
+    const e = svg(`<svg class="map whole" viewBox="${x0} ${y0} ${W} ${H}" role="img" aria-label="Map of ${c.name}, north at the top. Tap a number for that hole.">${shapes(k => k.startsWith(ck))}
+      ${c.lines.map((L, i) => { const p = [0, 1].map(k => L[0][k] + (L[1][k] - L[0][k]) * (L.length > 2 ? .45 : .3)), r = W / 44; return `<g data-n="${i + 1}"><circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="#fff" stroke="#14271d" stroke-width="${r / 8}"/><text class="num" x="${p[0]}" y="${p[1] + r * .42}" font-size="${r * 1.25}">${i + 1}</text></g>`; }).join('')}</svg>`);
+    e.addEventListener('click', ev => { const g = ev.target.closest('[data-n]'); if (g) go('course', `${ck}-${g.dataset.n}`); }); return e;
+  }
+  const facts = (ck, n) => { const c = COURSES[ck]; return `Par ${c.par[n - 1]}, ${c.yds[n - 1]} yards, handicap ${c.hcp[n - 1]}`; };
+  const credit = () => h('p.lead.credit', {}, 'Maps are a guide: distances to the green are approximate. Shapes © ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, 'OpenStreetMap contributors'), '. Yardages from the club’s July 2026 card.');
+  function courseView(id) {
+    const [k, num] = (id || '').split('-'), ck = Object.hasOwn(COURSES, k) ? k : today()[0].d === 2 ? 'willow' : 'oak', c = COURSES[ck], n = +num;
+    if (n >= 1 && n <= 18) return [h('a.btn', { href: backTo ? link('score', backTo) : link('course', ck), style: 'background:none;padding-left:0' }, backTo ? '‹ Back to scoring' : `‹ ${c.name}`),
+      h('h1', { style: 'margin-bottom:6px' }, `${c.name}, hole ${n}`), h('p.lead', { style: 'margin:0 0 10px' }, facts(ck, n)), holeMap(ck, n),
+      h('div.row', { style: 'margin:10px 0' }, h('a.btn.gold', { id: 'hprev', href: link('course', `${ck}-${n === 1 ? 18 : n - 1}`) }, `‹ Hole ${n === 1 ? 18 : n - 1}`), h('a.btn.gold', { id: 'hnext', href: link('course', `${ck}-${n === 18 ? 1 : n + 1}`) }, `Hole ${n === 18 ? 1 : n + 1} ›`)), credit()];
+    const sum = (a, f, t) => a.slice(f, t).reduce((x, y) => x + y, 0);
+    const nine = (f, title) => h('div.card', {}, h('h3', {}, title), h('table.holes', {}, h('thead', {}, h('tr', {}, ['Hole', 'Par', 'White', 'Handicap', ''].map(x => h('th', {}, x)))),
+      h('tbody', {}, c.par.slice(f, f + 9).map((p, i) => { const q = f + i + 1; return h('tr', { onclick: () => go('course', `${ck}-${q}`) }, h('th', { scope: 'row' }, q), h('td', {}, p), h('td', {}, c.yds[q - 1]), h('td', {}, c.hcp[q - 1]), h('td', {}, h('a', { href: link('course', `${ck}-${q}`), 'aria-label': `Map of hole ${q}` }, 'Map ›'))); }),
+        h('tr.sum', {}, h('th', { scope: 'row' }, f ? 'In' : 'Out'), h('td', {}, sum(c.par, f, f + 9)), h('td', {}, sum(c.yds, f, f + 9)), h('td', {}, ''), h('td', {}, '')))));
+    return [h('h1', {}, 'Courses'), h('div.row.courses', {}, Object.keys(COURSES).map(x => h('a.btn', { id: 'c-' + x, class: x === ck ? 'gold' : 'other', href: link('course', x), 'aria-current': x === ck ? 'true' : null }, `${COURSES[x].name}, ${COURSE_DAY[x]}`))),
+      h('p.lead', { style: 'margin:12px 0' }, `White tees: par ${sum(c.par, 0, 18)}, ${sum(c.yds, 0, 18).toLocaleString('en-US')} yards, rating ${c.rating}, slope ${c.slope}. Tap a hole for its map.`),
+      nine(0, ck === 'oak' ? 'Front 9, scramble' : 'Front 9'), nine(9, ck === 'oak' ? 'Back 9, alternate shot' : 'Back 9'), courseMap(ck), credit(),
+      h('p.lead', { style: 'margin:0' }, h('a', { href: 'https://www.singinghillsgolfclub.com/golf/local-rules', target: '_blank', rel: 'noopener' }, 'Local rules on the club’s site'))];
   }
 
   // ---- setup
@@ -355,12 +395,13 @@
     cfg = store.config(); fit(); document.title = cfg.name ? `${cfg.name} leaderboard` : 'Golf weekend leaderboard'; const ns = notices(), key = ns.map(n => n.textContent).join('|');
     if (key !== noteKey) { noteKey = key; $('#notices').replaceChildren(...ns); }
     const v = R.view, p = me(), playing = v === 'score' && p && MATCHES.some(m => m.id === R.id && inMatch(m, p.id)), tab = playing || (p && v === 'score' && !R.id) ? 'me' : v === 'match' || (p && v === 'score') ? 'matches' : v;
-    $('#tabs').replaceChildren(...[...(p ? [['me', 'My match']] : []), ['board', 'Leaderboard'], ['matches', 'Matches'], ...(p ? [] : [['score', 'Enter scores']]), ...(mem.get('setup') ? [['setup', 'Setup']] : [])].map(([k, n]) => h('a', { href: link(k), 'aria-current': k === tab ? 'page' : null }, n)));
+    $('#tabs').replaceChildren(...[...(p ? [['me', 'My match']] : []), ['board', 'Leaderboard'], ['matches', 'Matches'], ['course', 'Courses'], ...(p ? [] : [['score', 'Enter scores']]), ...(mem.get('setup') ? [['setup', 'Setup']] : [])].map(([k, n]) => h('a', { href: link(k), 'aria-current': k === tab ? 'page' : null }, n)));
     // Don't redraw setup under someone who is typing or dragging.
     const f = document.activeElement; if (v === 'setup' && !force && (drag || (f && /INPUT|TEXTAREA|SELECT/.test(f.tagName) && $('#view').contains(f)))) return;
     let kids;
     if (!store.loaded) kids = [h('p.empty', {}, store.denied ? '' : slow ? 'Can’t reach the scores yet. Still trying…' : 'Loading…')];
     else if (!store.remote?.config) kids = [h('p.empty', {}, 'This event hasn’t been set up yet.'), v === 'setup' && h('button.gold', { onclick: () => store.setup({ 'teams/a/name': 'Team 1', 'teams/b/name': 'Team 2' }) }, 'Start setup')];
+    else if (v === 'course') kids = courseView(R.id);
     else if (v !== 'setup' && !p && meId !== '-') kids = whoView();
     else if (v !== 'setup' && p && tut != null) kids = tutorial();
     else kids = { me: p ? meView : board, board, matches, setup, match: () => matchView(R.id), score: () => R.id ? scoreView(R.id) : p ? meView() : pickTeam() }[v]?.() || board();
@@ -373,6 +414,7 @@
     if (!R.key) { $('#view').replaceChildren(h('h1', {}, 'Golf weekend leaderboard'), h('p', {}, 'Open the full link you were sent to see the scores.')); return; }
     if (R.view === 'setup') mem.set('setup', '1');
     if (!store || old.key !== R.key) { if (store) return location.reload(); myTeam = mem.get('team'); meId = mem.get('me') || null; tut = meId && meId !== '-' && !mem.get('tut') ? 0 : null; globalThis.rcStore = store = new Store(RC_DB, R.key, () => draw()); setTimeout(() => { slow = true; draw(); }, 6000); }
+    if (R.view !== 'course') backTo = null; else if (old.view === 'score' && old.id) backTo = old.id;
     if (old.view !== R.view && R.view !== 'me') tut = null;      // a tab tapped during the how-to should open
     if (old.view !== R.view || old.id !== R.id) { sel = null; last = null; wipe = false; addMsg = ''; sure = ''; scrollTo(0, 0); }
     draw(true);
