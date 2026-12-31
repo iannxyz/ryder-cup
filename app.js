@@ -26,10 +26,10 @@
   }
 
   // ---- which event: the private key sits after the # so it is never sent to the web host
-  const parse = () => { const [key, view = 'board', id] = location.hash.slice(1).split('/'); return { key, view, id }; };
+  const parse = () => { const [key, view = 'me', id] = location.hash.slice(1).split('/'); return { key, view, id }; };
   let R = parse(), store = null, cfg = {}, sel = null, lock = 0, last = null, drag = null;
   const mem = { get: k => { try { return localStorage.getItem('rc:' + R.key + ':' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('rc:' + R.key + ':' + k, v); } catch {} } };
-  let myTeam = null;
+  let myTeam = null, meId = null, tut = null, tried = '';      // meId: this phone's player, '-' for someone just watching
   const link = (...p) => '#' + [R.key, ...p].join('/'), go = (...p) => { location.hash = link(...p); };
 
   const team = t => cfg.teams?.[t]?.name || (t === 'a' ? 'Team 1' : 'Team 2');
@@ -40,6 +40,18 @@
   const holes = m => Array.from({ length: m.len }, (_, i) => store.hole(m.id, i + m.first));
   const status = m => S.matchStatus(holes(m), m.len, m.first);
   const word = (r, m) => r === 'h' ? 'Halved' : r === 'a' || r === 'b' ? `${team(r)} won` : 'Cleared';
+
+  // ---- who is holding this phone
+  const me = () => meId && cfg.players?.[meId] ? { id: meId, name: cfg.players[meId].name || '?', team: cfg.players[meId].team || '' } : null;
+  const inMatch = (m, pid) => ['a1', 'a2', 'b1', 'b2'].some(k => slotVal(m.slot, k) === pid);
+  const mine = p => today().flatMap(d => d.groups.map(g => g[0])).flatMap(k => MATCHES.filter(m => m.kind === k && inMatch(m, p.id)));
+  const current = p => mine(p).find(m => !status(m).final) || null;
+  const others = (m, t, pid) => side(m, t).filter(n => n !== cfg.players[pid]?.name);
+  const dayOf = m => DAYS.find(d => d.groups.some(g => g[0] === m.kind)).title;
+  const timeOf = m => m.kind === 'b' ? 'Right after the front 9' : m.when + ' AM';
+  const isSet = m => side(m, 'a').length + side(m, 'b').length > 0;
+  // A format nobody has been put into yet gets one line, not a column of blanks.
+  const rows = (ms, to) => ms.some(m => isSet(m) || status(m).played) ? ms.map(m => row(m, to)) : h('div.card', {}, `${ms[0]?.name || 'These'} matchups haven’t been set yet.`);
 
   // ---- artwork (fixed drawings, no names in here)
   const svg = s => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content.firstElementChild; };
@@ -61,6 +73,7 @@
 
   // ---- views
   function board() {
+    const p = me(), cur = p && current(p);
     const all = MATCHES.map(m => ({ m, s: status(m) })), o = S.overall(all.map(x => x.s)), playing = all.filter(x => x.s.played && !x.s.final).length, done = all.filter(x => x.s.final).length;
     const head = o.outcome === 'tie' ? `All tied, ${S.fmtPoints(o.a)} to ${S.fmtPoints(o.b)}` : o.outcome ? `${team(o.outcome)} wins the cup` : cfg.name || `${team('a')} v ${team('b')}`;
     const sub = o.outcome && cfg.name ? cfg.name : 'January 2 and 3, 2027';
@@ -74,12 +87,58 @@
       h('div.score', {}, pts('a'), svg(CUP), pts('b')), track,
       h('p.target', {}, h('b', {}, `${S.fmtPoints(o.target)} points wins the cup`), h('span', {}, `${done} of ${all.length} matches finished`)),
       live.length > 0 && [h('h2', {}, 'On the course now'), live.map(m => row(m, 'match'))],
-      !live.length && up.length > 0 && [h('h2', {}, `Up next: ${up[0].name.toLowerCase()}`), up.map(m => row(m, 'match'))],
-      h('a.btn.gold.wide', { href: link('score') }, 'Enter scores'),
+      !live.length && up.length > 0 && [h('h2', {}, `Up next: ${up[0].name.toLowerCase()}`), rows(up, 'match')],
+      h('a.btn.gold.wide', { href: p ? (cur ? link('score', cur.id) : link('me')) : link('score') }, p ? (cur ? 'Score my match' : 'My matches') : 'Enter scores'),
       h('h2', {}, 'Points by format'),
       h('div.card.plates', {}, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th.a', {}, team('a')), h('th.b', {}, team('b')), h('th', {}, 'To play'))),
         h('tbody', {}, kinds.map(([k, n]) => { const g = all.filter(x => x.m.kind === k).map(x => x.s), p = S.teamPoints(g);
           return h('tr', {}, h('th', { scope: 'row' }, n), h('td', {}, S.fmtPoints(p.a)), h('td', {}, S.fmtPoints(p.b)), h('td', {}, g.filter(s => !s.final).length)); }))))];
+  }
+  function whoView() {
+    const ps = players().sort((x, y) => x.name.localeCompare(y.name)), btn = p => h('button', { id: 'me-' + p.id, class: p.team ? 't' + p.team : '', onclick: () => pick(p.id) }, p.name);
+    const pick = id => { meId = id; mem.set('me', id); myTeam = cfg.players?.[id]?.team || null; tut = mem.get('tut') || id === '-' ? null : 0; tried = '';
+      if (R.view === 'me' || R.view === 'board') go(id === '-' ? 'board' : 'me'); scrollTo(0, 0); draw(true); };
+    const col = t => h('div', {}, h('h3', {}, team(t)), ps.filter(p => p.team === t).map(btn)), none = ps.filter(p => !p.team);
+    return [h('h1', {}, 'Who are you?'), h('p.lead', {}, 'Tap your name to see your matches and keep score.'), h('div.who', {}, col('a'), col('b')),
+      none.length > 0 && [h('h3', { style: 'margin-top:14px' }, 'No team yet'), h('div.who', {}, none.map(btn))],
+      h('button.quiet.wide', { id: 'watch', onclick: () => pick('-') }, 'I’m just watching')];
+  }
+  const HOW = { f: 'Both partners hit every shot, and you play from the better ball.', b: 'One ball per pair. Partners take turns hitting it.', s: 'You against one opponent, 18 holes.' };
+  const fromMe = (s, t) => !s.played ? 'Not started' : s.winner === 'h' ? 'Halved' : s.final ? `${s.winner === t ? 'You won' : 'You lost'} ${s.text}`
+    : !s.leader ? s.text : s.leader === t ? `You’re ${s.text}` : `You’re ${s.text.replace('UP', 'DOWN')}`;
+  function meView() {
+    const p = me(); if (!p) return whoView();
+    const t = p.team, foe = t === 'a' ? 'b' : 'a', ms = t ? mine(p) : [], cur = t && current(p), has = k => ms.some(m => m.kind === k);
+    const vs = m => others(m, foe, p.id).join(' & ') || 'opponent not set yet', mate = m => m.per > 1 && (others(m, t, p.id).join(' & ') || 'not set yet');
+    const line = (k, v) => h('div', {}, h('dt', {}, k), h('dd', {}, v));
+    const s = cur && status(cur), nx = cur && S.nextHole(holes(cur), cur.len);
+    return [h('h1', {}, `Hi, ${p.name}`), h('p.lead', {}, t ? ['You’re on ', h('b.tag', { class: t }, team(t))] : 'You’re not on a team yet. Check back soon.'),
+      cur && h('div.card.mine', { class: t }, h('h3', {}, s.played ? 'You’re playing now' : 'Your next match'),
+        h('dl', {}, line('Format', cur.name), line('When', `${dayOf(cur)}. ${timeOf(cur)}`), mate(cur) && line('Partner', mate(cur)), line('Against', vs(cur)), s.played > 0 && line('Score', fromMe(s, t))),
+        h('p.soft', { style: 'margin:8px 0 0' }, HOW[cur.kind]),
+        h('a.btn.gold.wide', { id: 'play', href: link('score', cur.id) }, s.played ? `Score hole ${nx + cur.first}` : 'Start scoring')),
+      t && !cur && ms.length > 0 && has('s') && h('div.card', {}, h('b', {}, 'All your matches are finished.')),
+      t && h('h2', {}, 'Your weekend'),
+      t && today().flatMap(d => d.groups).map(([k, n]) => { const g = ms.filter(m => m.kind === k);
+        return g.length ? g.map(m => h('a.card.game', { href: link('score', m.id), id: 'g-' + m.id }, h('b', {}, `${m.name}, ${dayOf(m).split(',')[0]}`), h('span', {}, `v ${vs(m)}`), h('span.soft', {}, `${timeOf(m)}. ${fromMe(status(m), t)}`)))
+          : h('div.card.game', {}, h('b', {}, `${n.split(',')[0]}, ${k === 's' ? 'Sunday' : 'Saturday'}`), h('span.soft', {}, 'Your match hasn’t been set yet. It will show up here.')); }),
+      h('div.row', { style: 'margin-top:14px' }, h('button.quiet', { id: 'how', onclick: () => { tut = 0; tried = ''; scrollTo(0, 0); draw(true); } }, 'How to keep score'),
+        h('button.quiet', { id: 'notme', onclick: () => { meId = null; mem.set('me', ''); scrollTo(0, 0); draw(true); } }, `Not ${p.name}?`))];
+  }
+  function tutorial() {
+    const p = me(), t = p.team || 'a', foe = t === 'a' ? 'b' : 'a', cur = p.team && current(p), end = () => { tut = null; mem.set('tut', '1'); scrollTo(0, 0); draw(true); };
+    const tap = x => { tried = x; draw(true); }, say = tried === 'h' ? 'Halved: nobody goes up.' : tried === t ? 'You’re 1 UP thru 1.' : 'You’re 1 DOWN thru 1.';
+    const steps = [
+      ['Find your match', [h('p', {}, 'My match shows who you’re playing, when you tee off and how you stand.'),
+        cur && isSet(cur) && h('p', {}, h('b', {}, `First up: ${cur.name.toLowerCase()} v ${others(cur, foe, p.id).join(' & ') || 'an opponent to be set'}, ${dayOf(cur).split(',')[0]}, ${timeOf(cur).replace('Right', 'right')}.`))]],
+      ['After each hole, tap who won it', [h('p', {}, 'No strokes to add up. Try it, this one doesn’t count:'), h('p.hole.cond', {}, 'Hole 1: who won it?'),
+        h('div.pick', {}, ['a', 'h', 'b'].map(x => h('button', { id: 'try-' + x, class: (x === 'h' ? 'half' : 't' + x) + (tried === x ? ' on' : ''), onclick: () => tap(x) }, x === 'h' ? 'Halved' : team(x)))),
+        h('p', { role: 'status', style: 'text-align:center;font-weight:700;min-height:1.5em' }, tried ? say : '')]],
+      ['It saves by itself', [h('p', {}, 'One person per match can keep score. Everyone’s phone updates.'), h('p', {}, 'Wrong tap? Tap that hole’s number to fix it.'), h('p', {}, 'No signal? Keep going. Scores wait on your phone and send when you’re back.')]]];
+    const [title, body] = steps[tut], lastStep = tut === steps.length - 1;
+    return [h('p.lead', { style: 'margin:0 0 6px' }, `How it works, ${tut + 1} of ${steps.length}`), h('h1', {}, title), h('div.card', {}, body),
+      h('button.gold.wide', { id: 'tnext', onclick: () => { if (lastStep) end(); else { tut++; scrollTo(0, 0); draw(true); } } }, lastStep ? 'Got it' : 'Next'),
+      !lastStep && h('button.quiet.wide', { id: 'tskip', onclick: end }, 'Skip')];
   }
   function row(m, to) {
     const s = status(m), [l1, l2] = s.final || !s.played ? [s.played ? s.text : 'vs', ''] : s.text.split(/ (?=thru)|, /);
@@ -88,13 +147,13 @@
       h('span.st', { class: s.leader || (s.played ? 'sq' : '') }, h('b', {}, l1), l2 && h('small', {}, l2), s.final && h('small', {}, 'Final'), !s.played && m.kind !== 'b' && h('small', {}, m.when)), nm('b'));
   }
   const today = () => { const d = new Date(); return d.getFullYear() === 2027 && d.getMonth() === 0 && d.getDate() >= 3 ? [DAYS[1], DAYS[0]] : DAYS; };
-  const lists = to => today().map(day => day.groups.map(([k, n]) => [h('h2', {}, `${day.title.split(',')[0]}: ${n}`), MATCHES.filter(m => m.kind === k).map(m => row(m, to))]));
+  const lists = to => today().map(day => day.groups.map(([k, n]) => [h('h2', {}, `${day.title.split(',')[0]}: ${n}`), rows(MATCHES.filter(m => m.kind === k), to)]));
   const sides = () => h('div.sides', { 'aria-hidden': 'true' }, h('span.a', {}, team('a')), h('span.b', {}, team('b')));
   const matches = () => [h('h1', {}, 'Matches'), sides(), lists('match')];
 
   function pickTeam() {
-    if (!myTeam) return [h('h1', {}, 'Which team are you on?'), h('div.pick', {}, ['a', 'b'].map(t => h('button.t' + t, { id: 'team-' + t, onclick: () => { myTeam = t; mem.set('team', t); draw(); } }, team(t))))];
-    return [h('h1', {}, 'Pick your match'), h('p.lead', {}, `You’re on ${team(myTeam)}. `, h('button.quiet', { id: 'chg', style: 'min-height:44px;font-size:16px;padding:4px 12px;margin-left:6px', onclick: () => { myTeam = null; draw(); } }, 'Change')), sides(), lists('score')];
+    if (!myTeam) return [h('h1', {}, 'Which team are you on?'), h('button.quiet.wide', { id: 'iam', onclick: () => { meId = null; mem.set('me', ''); draw(true); } }, 'I’m playing: pick my name'), h('div.pick', {}, ['a', 'b'].map(t => h('button.t' + t, { id: 'team-' + t, onclick: () => { myTeam = t; mem.set('team', t); draw(); } }, team(t))))];
+    return [h('h1', {}, 'Pick your match'), h('p.lead', {}, `You’re on ${team(myTeam)}. `, h('button.quiet', { id: 'iam', style: 'min-height:44px;font-size:16px;padding:4px 12px;margin-left:6px', onclick: () => { meId = null; mem.set('me', ''); draw(true); } }, 'I’m playing'), h('button.quiet', { id: 'chg', style: 'min-height:44px;font-size:16px;padding:4px 12px;margin-left:6px', onclick: () => { myTeam = null; draw(); } }, 'Change')), sides(), lists('score')];
   }
   function strip(m, s, cur, tap) {
     return h('div.strip', {}, holes(m).map((r, i) => { const n = i + m.first, over = s.endIndex != null && i > s.endIndex;
@@ -114,14 +173,15 @@
     const s = status(m), nx = S.nextHole(holes(m), m.len); if (sel && sel.id !== id) sel = null;
     const cur = sel ? sel.n : nx == null ? null : nx + m.first, val = cur && store.hole(m.id, cur);
     const save = r => { if (Date.now() < lock) return; lock = Date.now() + 600; store.score(m.id, cur, r); last = { id, n: cur, r }; sel = null; draw(); };
-    const names = t => { const n = side(m, t).join(' & '); return n && h('small', {}, n); };
-    return [h('a.btn', { href: link('score'), style: 'background:none;padding-left:0' }, '‹ Pick another match'), header(m, s),
+    const p = me(), own = p && inMatch(m, p.id), then = own && s.final && current(p);
+    const names = t => { const n = own && p.team === t ? ['You', ...others(m, t, p.id)].join(' & ') : side(m, t).join(' & '); return n && h('small', {}, n); };
+    return [h('a.btn', { href: link(own ? 'me' : p ? 'matches' : 'score'), style: 'background:none;padding-left:0' }, own ? '‹ My matches' : p ? '‹ All matches' : '‹ Pick another match'), header(m, s),
       h('div.card', {}, cur ? [h('p.hole.cond', {}, `Hole ${cur}: who won it?`),
         h('div.pick', {}, h('button.ta', { id: 'pa', class: val === 'a' ? 'on' : '', 'aria-pressed': val === 'a', onclick: () => save('a') }, team('a'), names('a')),
           h('button.half', { id: 'ph', class: val === 'h' ? 'on' : '', 'aria-pressed': val === 'h', onclick: () => save('h') }, 'Halved'),
           h('button.tb', { id: 'pb', class: val === 'b' ? 'on' : '', 'aria-pressed': val === 'b', onclick: () => save('b') }, team('b'), names('b'))),
         sel && h('div.row', {}, val && h('button.quiet', { id: 'clr', onclick: () => save('x') }, `Clear hole ${cur}`), h('button.quiet', { id: 'back', onclick: () => { sel = null; draw(); } }, nx == null ? 'Leave it as is' : 'Back to next hole'))]
-        : h('p.hole.cond', {}, 'Match finished'),
+        : [h('p.hole.cond', {}, 'Match finished'), then && h('a.btn.gold.wide', { id: 'then', href: link('score', then.id) }, `Next: ${then.name.toLowerCase()}`)],
         last?.id === id && !sel && h('p', { style: 'text-align:center;margin:8px 0 0' }, `Hole ${last.n}: ${word(last.r, m)}${store.isPending(m.id, last.n) ? ' (saved on this phone, sending…)' : ', saved'}`),
         h('p.soft', { style: 'margin:14px 0 0' }, 'Made a mistake? Tap the hole to fix it.'), strip(m, s, cur, n => { sel = { id, n }; draw(); }))];
   }
@@ -286,14 +346,16 @@
     owed = false;
     cfg = store.config(); fit(); document.title = cfg.name ? `${cfg.name} leaderboard` : 'Golf weekend leaderboard'; const ns = notices(), key = ns.map(n => n.textContent).join('|');
     if (key !== noteKey) { noteKey = key; $('#notices').replaceChildren(...ns); }
-    const v = R.view, tab = v === 'match' ? 'matches' : v;
-    $('#tabs').replaceChildren(...[['board', 'Leaderboard'], ['matches', 'Matches'], ['score', 'Enter scores'], ...(mem.get('setup') ? [['setup', 'Setup']] : [])].map(([k, n]) => h('a', { href: link(k), 'aria-current': k === tab ? 'page' : null }, n)));
+    const v = R.view, p = me(), playing = v === 'score' && p && MATCHES.some(m => m.id === R.id && inMatch(m, p.id)), tab = playing || (p && v === 'score' && !R.id) ? 'me' : v === 'match' || (p && v === 'score') ? 'matches' : v;
+    $('#tabs').replaceChildren(...[...(p ? [['me', 'My match']] : []), ['board', 'Leaderboard'], ['matches', 'Matches'], ...(p ? [] : [['score', 'Enter scores']]), ...(mem.get('setup') ? [['setup', 'Setup']] : [])].map(([k, n]) => h('a', { href: link(k), 'aria-current': k === tab ? 'page' : null }, n)));
     // Don't redraw setup under someone who is typing or dragging.
     const f = document.activeElement; if (v === 'setup' && !force && (drag || (f && /INPUT|TEXTAREA|SELECT/.test(f.tagName) && $('#view').contains(f)))) return;
     let kids;
     if (!store.loaded) kids = [h('p.empty', {}, store.denied ? '' : slow ? 'Can’t reach the scores yet. Still trying…' : 'Loading…')];
     else if (!store.remote?.config) kids = [h('p.empty', {}, 'This event hasn’t been set up yet.'), v === 'setup' && h('button.gold', { onclick: () => store.setup({ 'teams/a/name': 'Team 1', 'teams/b/name': 'Team 2' }) }, 'Start setup')];
-    else kids = { board, matches, setup, match: () => matchView(R.id), score: () => R.id ? scoreView(R.id) : pickTeam() }[v]?.() || board();
+    else if (v !== 'setup' && !p && meId !== '-') kids = whoView();
+    else if (v !== 'setup' && p && tut != null) kids = tutorial();
+    else kids = { me: p ? meView : board, board, matches, setup, match: () => matchView(R.id), score: () => R.id ? scoreView(R.id) : p ? meView() : pickTeam() }[v]?.() || board();
     const id = f?.id; $('#view').replaceChildren(...kids.flat(9).filter(Boolean)); if (id && f !== document.activeElement) document.getElementById(id)?.focus({ preventScroll: true });
   }
   document.addEventListener('click', e => { if (R.view === 'setup' && e.target.closest?.('#view button:not(#copy)')) setTimeout(() => draw(true), 0); });
@@ -302,7 +364,8 @@
     const old = R; R = parse();
     if (!R.key) { $('#view').replaceChildren(h('h1', {}, 'Golf weekend leaderboard'), h('p', {}, 'Open the full link you were sent to see the scores.')); return; }
     if (R.view === 'setup') mem.set('setup', '1');
-    if (!store || old.key !== R.key) { if (store) return location.reload(); myTeam = mem.get('team'); globalThis.rcStore = store = new Store(RC_DB, R.key, () => draw()); setTimeout(() => { slow = true; draw(); }, 6000); }
+    if (!store || old.key !== R.key) { if (store) return location.reload(); myTeam = mem.get('team'); meId = mem.get('me') || null; tut = meId && meId !== '-' && !mem.get('tut') ? 0 : null; globalThis.rcStore = store = new Store(RC_DB, R.key, () => draw()); setTimeout(() => { slow = true; draw(); }, 6000); }
+    if (old.view !== R.view && R.view !== 'me') tut = null;      // a tab tapped during the how-to should open
     if (old.view !== R.view || old.id !== R.id) { sel = null; last = null; wipe = false; addMsg = ''; sure = ''; scrollTo(0, 0); }
     draw(true);
   }

@@ -12,6 +12,8 @@ Live match play board for 2 teams of up to 8. Sat Jan 2, 2027 (Oak Glen: scrambl
 Links: `…/#KEY` for players, `…/#KEY/setup` for the organizer. Local: `http://localhost:8765/#local-preview/setup`; `#local-test` has made-up players.
 
 ## Choices made
+- First visit asks for a name (kept on that phone only), then shows a 3-step how-to and that player's own matches. "I'm just watching" skips it.
+- On each publish, raise `V` in `sw.js` and the `?v=` numbers in `index.html` together.
 - Players tap who won each hole. Handicaps only compare the teams; they never change a score.
 - 1 point per match, half for a halve. The number of matches follows the bigger team: 6 a side is 12 points and 6½ wins; 8 a side is 16 and 8½.
 - A skipped hole blocks a final result until it is filled in.
