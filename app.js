@@ -53,6 +53,14 @@
   // A format nobody has been put into yet gets one line, not a column of blanks.
   const rows = (ms, to) => ms.some(m => isSet(m) || status(m).played) ? ms.map(m => row(m, to)) : h('div.card', {}, `${ms[0]?.name || 'These'} matchups haven’t been set yet.`);
 
+  // Counts down to Saturday's first tee time, in California time whatever the phone is set to. Gone once play starts.
+  const FIRST_TEE = Date.parse('2027-01-02T10:20:00-08:00');
+  function countdown() {
+    const min = Math.ceil((FIRST_TEE - Date.now()) / 60000); if (min <= 0) return null;
+    const part = (n, w) => h('span', {}, h('b', {}, n), ` ${w}${n === 1 ? '' : 's'}`);
+    return h('div.count', { role: 'timer' }, h('div.nums', {}, part(Math.floor(min / 60), 'hour'), part(min % 60, 'minute')), h('small', {}, 'to first tee: Sat, January 2, 10:20 AM'));
+  }
+
   // ---- artwork (fixed drawings, no names in here)
   const svg = s => { const t = document.createElement('template'); t.innerHTML = s.trim(); return t.content.firstElementChild; };
   const COURSE = `<svg class="course" viewBox="0 0 800 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -85,7 +93,7 @@
     const next = all.filter(x => !x.s.played).map(x => x.m).sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind)), up = next.filter(m => m.kind === next[0].kind).slice(0, 4);
     return [h('header.hero', {}, svg(COURSE), h('div.title', {}, h('h1', {}, head), h('p', {}, sub))),
       h('div.score', {}, pts('a'), svg(CUP), pts('b')), track,
-      h('p.target', {}, h('b', {}, `${S.fmtPoints(o.target)} points wins the cup`), h('span', {}, `${done} of ${all.length} matches finished`)),
+      h('p.target', {}, h('b', {}, `${S.fmtPoints(o.target)} points wins the cup`), h('span', {}, `${done} of ${all.length} matches finished`)), countdown(),
       live.length > 0 && [h('h2', {}, 'On the course now'), live.map(m => row(m, 'match'))],
       !live.length && up.length > 0 && [h('h2', {}, `Up next: ${up[0].name.toLowerCase()}`), rows(up, 'match')],
       h('a.btn.gold.wide', { href: p ? (cur ? link('score', cur.id) : link('me')) : link('score') }, p ? (cur ? 'Score my match' : 'My matches') : 'Enter scores'),
@@ -99,7 +107,7 @@
     const pick = id => { meId = id; mem.set('me', id); myTeam = cfg.players?.[id]?.team || null; tut = mem.get('tut') || id === '-' ? null : 0; tried = '';
       if (R.view === 'me' || R.view === 'board') go(id === '-' ? 'board' : 'me'); scrollTo(0, 0); draw(true); };
     const col = t => h('div', {}, h('h3', {}, team(t)), ps.filter(p => p.team === t).map(btn)), none = ps.filter(p => !p.team);
-    return [h('h1', {}, 'Who are you?'), h('p.lead', {}, 'Tap your name to see your matches and keep score.'), h('div.who', {}, col('a'), col('b')),
+    return [countdown(), h('h1', {}, 'Who are you?'), h('p.lead', {}, 'Tap your name to see your matches and keep score.'), h('div.who', {}, col('a'), col('b')),
       none.length > 0 && [h('h3', { style: 'margin-top:14px' }, 'No team yet'), h('div.who', {}, none.map(btn))],
       h('button.quiet.wide', { id: 'watch', onclick: () => pick('-') }, 'I’m just watching')];
   }
@@ -112,7 +120,7 @@
     const vs = m => others(m, foe, p.id).join(' & ') || 'opponent not set yet', mate = m => m.per > 1 && (others(m, t, p.id).join(' & ') || 'not set yet');
     const line = (k, v) => h('div', {}, h('dt', {}, k), h('dd', {}, v));
     const s = cur && status(cur), nx = cur && S.nextHole(holes(cur), cur.len);
-    return [h('h1', {}, `Hi, ${p.name}`), h('p.lead', {}, t ? ['You’re on ', h('b.tag', { class: t }, team(t))] : 'You’re not on a team yet. Check back soon.'),
+    return [countdown(), h('h1', {}, `Hi, ${p.name}`), h('p.lead', {}, t ? ['You’re on ', h('b.tag', { class: t }, team(t))] : 'You’re not on a team yet. Check back soon.'),
       cur && h('div.card.mine', { class: t }, h('h3', {}, s.played ? 'You’re playing now' : 'Your next match'),
         h('dl', {}, line('Format', cur.name), line('When', `${dayOf(cur)}. ${timeOf(cur)}`), mate(cur) && line('Partner', mate(cur)), line('Against', vs(cur)), s.played > 0 && line('Score', fromMe(s, t))),
         h('p.soft', { style: 'margin:8px 0 0' }, HOW[cur.kind]),

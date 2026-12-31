@@ -94,3 +94,5 @@ h2 { text-wrap:balance; }
 .mine { color:var(--ink); border-top:6px solid var(--a); } .mine.b { border-color:var(--b); }
 .mine dl { margin:0; display:grid; gap:6px; } .mine dl div { display:grid; grid-template-columns:76px 1fr; gap:8px; } .mine dt { color:var(--soft); } .mine dd { margin:0; font-weight:700; overflow-wrap:anywhere; }
 .game { display:grid; gap:2px; color:var(--ink); text-decoration:none; overflow-wrap:anywhere; }
+.count { text-align:center; border:1px solid var(--gold); border-radius:8px; background:#0b2419; padding:10px 12px 12px; margin:0 0 18px; } .target + .count { margin:18px 0 0; }
+.count .nums { display:flex; justify-content:center; gap:18px; font:600 20px/1.1 var(--board); } .count b { font-size:46px; color:var(--gold); font-variant-numeric:tabular-nums; } .count small { font-size:14px; color:#d7dccb; }

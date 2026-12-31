@@ -1,6 +1,6 @@
 // Keeps a copy of the page on the phone so it opens with no signal. Scores are handled by store.js, not here.
 // Raise V here and every ?v= in index.html together on each publish, so nobody gets a mix of old and new files.
-const V = 11, CACHE = 'rc-' + V, FILES = ['./', 'index.html', ...['style.css', 'config.js', 'scoring.js', 'store.js', 'app.js'].map(f => `${f}?v=${V}`)];
+const V = 12, CACHE = 'rc-' + V, FILES = ['./', 'index.html', ...['style.css', 'config.js', 'scoring.js', 'store.js', 'app.js'].map(f => `${f}?v=${V}`)];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {
