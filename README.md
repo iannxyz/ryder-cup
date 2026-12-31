@@ -13,6 +13,7 @@ Live match play board for 2 teams of up to 8. Sat Jan 2, 2027 (Oak Glen: scrambl
 Links: `…/#KEY` for players, `…/#KEY/setup` for the organizer. Local: `http://localhost:8765/#local-preview/setup`; `#local-test` has made-up players.
 
 ## Choices made
+- Distance to the green uses the phone's location on the phone only. Nothing about it is stored or sent. It measures to the middle of the mapped green, so it is approximate.
 - First visit asks for a name (kept on that phone only), then shows a 3-step how-to and that player's own matches. "I'm just watching" skips it.
 - On each publish, raise `V` in `sw.js` and the `?v=` numbers in `index.html` together.
 - Players tap who won each hole. Handicaps only compare the teams; they never change a score.

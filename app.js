@@ -184,7 +184,7 @@
     const p = me(), own = p && inMatch(m, p.id), then = own && s.final && current(p);
     const names = t => { const n = own && p.team === t ? ['You', ...others(m, t, p.id)].join(' & ') : side(m, t).join(' & '); return n && h('small', {}, n); };
     return [h('a.btn', { href: link(own ? 'me' : p ? 'matches' : 'score'), style: 'background:none;padding-left:0' }, own ? '‹ My matches' : p ? '‹ All matches' : '‹ Pick another match'), header(m, s),
-      h('div.card', {}, cur ? [h('p.hole.cond', {}, `Hole ${cur}: who won it?`), h('p.about', {}, facts(courseOf(m), cur), ' ', h('a', { id: 'hmap', href: link('course', `${courseOf(m)}-${cur}`) }, 'See map')),
+      h('div.card', {}, cur ? [h('p.hole.cond', {}, `Hole ${cur}: who won it?`), h('p.about', {}, facts(courseOf(m), cur), ' ', h('a', { id: 'hmap', href: link('course', `${courseOf(m)}-${cur}`) }, 'See map')), geoBox(courseOf(m), cur),
         h('div.pick', {}, h('button.ta', { id: 'pa', class: val === 'a' ? 'on' : '', 'aria-pressed': val === 'a', onclick: () => save('a') }, team('a'), names('a')),
           h('button.half', { id: 'ph', class: val === 'h' ? 'on' : '', 'aria-pressed': val === 'h', onclick: () => save('h') }, 'Halved'),
           h('button.tb', { id: 'pb', class: val === 'b' ? 'on' : '', 'aria-pressed': val === 'b', onclick: () => save('b') }, team('b'), names('b'))),
@@ -209,8 +209,37 @@
     return svg(`<svg class="map" viewBox="${left} ${top} ${W} ${H}" role="img" aria-label="Map of hole ${n}, tee at the bottom, green at the top"><g transform="rotate(${turn * 180 / Math.PI})">${shapes(k => k === `${ck}-${n}`)}</g>
       <polyline points="${P.map(q => q.join()).join(' ')}" fill="none" stroke="#fff" stroke-width="${u * .45}" stroke-dasharray="${u * 1.6} ${u * 1.4}"/>${[100, 150, 200].filter(d => d < c.yds[n - 1] - 60).map(mark).join('')}
       <circle cx="${tee[0]}" cy="${tee[1]}" r="${u * 1.5}" fill="#fff" stroke="#14271d" stroke-width="${u * .5}"/><text x="${tee[0] + u * 2.8}" y="${tee[1] + u * 1.3}" font-size="${u * 3.8}">White</text>
-      <path d="M${P.at(-1)[0]} ${P.at(-1)[1]}v${-u * 6}l${u * 3.4} ${u * 1.4}l${-u * 3.4} ${u * 1.4}" fill="#b3202a" stroke="#14271d" stroke-width="${u * .4}"/></svg>`);
+      <path d="M${P.at(-1)[0]} ${P.at(-1)[1]}v${-u * 6}l${u * 3.4} ${u * 1.4}l${-u * 3.4} ${u * 1.4}" fill="#b3202a" stroke="#14271d" stroke-width="${u * .4}"/>
+      <circle id="you" data-turn="${turn}" r="${u * 1.7}" fill="#ffcf33" stroke="#14271d" stroke-width="${u * .6}" style="display:none"/></svg>`);
   }
+  // ---- live distance to the green. The position is used on this phone only: it is never saved or sent.
+  const geo = { on: false, watch: null, pos: null, err: '' };
+  const spot = c => [(c.longitude - ORIGIN[1]) * ORIGIN[2], (ORIGIN[0] - c.latitude) * ORIGIN[3]];
+  function geoText(ck, n) {
+    if (geo.err) return [geo.err]; const g = geo.pos; if (!g || Date.now() - g.at > 60000) return ['Finding you…'];
+    const [x, y] = spot(g.coords), pin = COURSES[ck].pins[n - 1], d = Math.hypot(x - pin[0], y - pin[1]), acc = Math.round(g.coords.accuracy * 1.0936);
+    if (acc > 60) return ['Weak GPS signal. Give it a moment.'];
+    return d > 800 ? ['You’re not on this hole right now.'] : [h('b', {}, Math.round(d)), ' yards to the middle of the green', h('small', {}, `GPS is within about ${Math.max(acc, 3)} yards`)];
+  }
+  const geoBox = (ck, n) => h('div.geo', { id: 'geo', 'data-c': ck, 'data-n': n }, geo.on ? h('p', {}, geoText(ck, n)) : '',
+    h('button', { id: 'geob', class: geo.on ? 'quiet' : '', onclick: () => { geo.on = !geo.on; geo.err = ''; geo.pos = null; stopGeo(); draw(true); } }, geo.on ? 'Turn off distance' : 'Show my distance to the green'));
+  function paintGeo() {
+    const b = $('#geo'); if (!b) return; b.querySelector('p')?.replaceChildren(...geoText(b.dataset.c, +b.dataset.n));
+    const you = $('#you'); if (!you) return; const ok = geo.on && geo.pos && !geo.err && Date.now() - geo.pos.at < 60000 && geo.pos.coords.accuracy < 55; you.style.display = ok ? '' : 'none';
+    if (ok) { const [x, y] = spot(geo.pos.coords), t = +you.dataset.turn; you.setAttribute('cx', x * Math.cos(t) - y * Math.sin(t)); you.setAttribute('cy', x * Math.sin(t) + y * Math.cos(t)); }
+  }
+  function stopGeo() { if (geo.watch != null) navigator.geolocation.clearWatch(geo.watch); geo.watch = null; }
+  // GPS runs only while a page that shows the distance is open and on screen, to spare the battery.
+  function syncGeo() {
+    const want = geo.on && $('#geo') && document.visibilityState === 'visible' && geo.err !== BLOCKED;
+    if (!want) stopGeo();
+    else if (!navigator.geolocation) geo.err = 'This browser can’t share your location.';
+    else if (geo.watch == null) geo.watch = navigator.geolocation.watchPosition(p => { geo.pos = { coords: p.coords, at: Date.now() }; geo.err = ''; paintGeo(); },
+      e => { if (e.code === 1) { geo.err = BLOCKED; stopGeo(); } else if (!geo.pos) geo.err = 'Can’t find you yet. Still trying…'; paintGeo(); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    paintGeo();
+  }
+  const BLOCKED = 'Location is blocked. Allow it for this site in your phone’s settings, then turn this off and on.';
+  document.addEventListener('visibilitychange', () => syncGeo());
   function courseMap(ck) {
     const c = COURSES[ck], all = c.lines.flat(), x0 = Math.min(...all.map(p => p[0])) - 60, y0 = Math.min(...all.map(p => p[1])) - 60, W = Math.max(...all.map(p => p[0])) + 60 - x0, H = Math.max(...all.map(p => p[1])) + 60 - y0;
     const e = svg(`<svg class="map whole" viewBox="${x0} ${y0} ${W} ${H}" role="img" aria-label="Map of ${c.name}, north at the top. Tap a number for that hole.">${shapes(k => k.startsWith(ck))}
@@ -222,7 +251,7 @@
   function courseView(id) {
     const [k, num] = (id || '').split('-'), ck = Object.hasOwn(COURSES, k) ? k : today()[0].d === 2 ? 'willow' : 'oak', c = COURSES[ck], n = +num;
     if (n >= 1 && n <= 18) return [h('a.btn', { href: backTo ? link('score', backTo) : link('course', ck), style: 'background:none;padding-left:0' }, backTo ? '‹ Back to scoring' : `‹ ${c.name}`),
-      h('h1', { style: 'margin-bottom:6px' }, `${c.name}, hole ${n}`), h('p.lead', { style: 'margin:0 0 10px' }, facts(ck, n)), holeMap(ck, n),
+      h('h1', { style: 'margin-bottom:6px' }, `${c.name}, hole ${n}`), h('p.lead', { style: 'margin:0 0 10px' }, facts(ck, n)), geoBox(ck, n), holeMap(ck, n),
       h('div.row', { style: 'margin:10px 0' }, h('a.btn.gold', { id: 'hprev', href: link('course', `${ck}-${n === 1 ? 18 : n - 1}`) }, `‹ Hole ${n === 1 ? 18 : n - 1}`), h('a.btn.gold', { id: 'hnext', href: link('course', `${ck}-${n === 18 ? 1 : n + 1}`) }, `Hole ${n === 18 ? 1 : n + 1} ›`)), credit()];
     const sum = (a, f, t) => a.slice(f, t).reduce((x, y) => x + y, 0);
     const nine = (f, title) => h('div.card', {}, h('h3', {}, title), h('table.holes', {}, h('thead', {}, h('tr', {}, ['Hole', 'Par', 'White', 'Handicap', ''].map(x => h('th', {}, x)))),
@@ -406,6 +435,7 @@
     else if (v !== 'setup' && p && tut != null) kids = tutorial();
     else kids = { me: p ? meView : board, board, matches, setup, match: () => matchView(R.id), score: () => R.id ? scoreView(R.id) : p ? meView() : pickTeam() }[v]?.() || board();
     const id = f?.id; $('#view').replaceChildren(...kids.flat(9).filter(Boolean)); if (id && f !== document.activeElement) document.getElementById(id)?.focus({ preventScroll: true });
+    syncGeo();
   }
   document.addEventListener('click', e => { if (R.view === 'setup' && e.target.closest?.('#view button:not(#copy)')) setTimeout(() => draw(true), 0); });
   document.addEventListener('focusout', () => setTimeout(() => R.view === 'setup' && draw(), 0));
